@@ -124,6 +124,12 @@ export function ToothQuickEntry({ title, requiresSurface, area, validTeeth, toot
   const lastCount = useRef(2);
   if (split) lastCount.current = teeth.length;
   const showSummary = requiresSurface && ((multiMode && teeth.length > 0) || uniq([...queue, current]).length > 1);
+  /** The field lists the chosen teeth, comma-separated. The trailing comma shows only on the tooth step, once Shift+Enter
+   *  has started a list or a next number is being typed; a lone tooth stays a bare number. */
+  const listed = uniq([...queue, current]).join(', ');
+  const prefix = listed && step === 'tooth' && (multiMode || buffer) ? `${listed}, ` : listed;
+  // A long list scrolls so the newest tooth and the caret stay in view.
+  useEffect(() => { const el = toothRef.current; if (el) el.scrollLeft = el.scrollWidth; }, [prefix, buffer]);
   // Area codes: typed words are matched as prefixes against the label and its short keys ("ur", "upper r", "mand").
   const areaOpts = area ? AREA_OPTIONS[area] : [];
   const words = areaQuery.toLowerCase().split(/\s+/).filter(Boolean);
@@ -421,9 +427,16 @@ export function ToothQuickEntry({ title, requiresSurface, area, validTeeth, toot
                     inputMode="numeric"
                     autoComplete="off"
                     placeholder="Enter a tooth #"
-                    value={buffer}
+                    value={prefix + buffer}
                     aria-invalid={!!toothError || invalid === 'tooth' || undefined}
-                    onChange={e => { setBuffer(e.target.value.replace(/\D/g, '').slice(-2)); setInvalid(null); }}
+                    onChange={e => {
+                      // The chosen teeth are part of the text, so only what follows them is the typed number.
+                      const v = e.target.value;
+                      if (v.startsWith(prefix)) setBuffer(v.slice(prefix.length).replace(/\D/g, '').slice(-2));
+                      else if (!buffer && prefix.startsWith(v)) removeTooth(highlighted || queue[queue.length - 1]); // soft-keyboard backspace into the list
+                      else setBuffer(v.replace(/\D/g, '').slice(-2));
+                      setInvalid(null);
+                    }}
                     onKeyDown={toothKey}
                     onFocus={() => setStep('tooth')}
                   />
