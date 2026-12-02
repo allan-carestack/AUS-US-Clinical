@@ -468,6 +468,26 @@ export function ToothQuickEntry({ title, requiresSurface, area, validTeeth, toot
                     ))}
                   </div>
                 </div>
+                <div className={styles.SummaryWrap} data-open={showSummary || undefined} inert={!showSummary}>
+                  <div>
+                    <div className={styles.Summary} aria-live="polite">
+                      <span className={styles.SummaryLabel}>{multiMode || teeth.length > 1 ? 'Adding to' : 'Adding'}</span>
+                      {teeth.map(t => (
+                        <span key={t} className={[styles.IcdChip, t === highlighted ? styles.ChipCurrent : ''].join(' ')}>
+                          #{t}
+                        </span>
+                      ))}
+                      {requiresSurface && (
+                        <>
+                          <ArrowRightIcon />
+                          <span className={styles.IcdChip}>
+                            {surface || '—'}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
               </div>
               )}
 
@@ -579,26 +599,6 @@ export function ToothQuickEntry({ title, requiresSurface, area, validTeeth, toot
               </div>
             )}
 
-            <div className={styles.SummaryWrap} data-open={showSummary || undefined} inert={!showSummary}>
-              <div>
-                <div className={styles.Summary} aria-live="polite">
-                  <span className={styles.SummaryLabel}>{multiMode || teeth.length > 1 ? 'Adding to' : 'Adding'}</span>
-                  {teeth.map(t => (
-                    <span key={t} className={[styles.IcdChip, t === highlighted ? styles.ChipCurrent : ''].join(' ')}>
-                      #{t}
-                    </span>
-                  ))}
-                  {requiresSurface && (
-                    <>
-                      <ArrowRightIcon />
-                      <span className={styles.IcdChip}>
-                        {surface || '—'}
-                      </span>
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
           </div>
 
           <div className={styles.QuickFooter}>

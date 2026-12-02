@@ -17,6 +17,8 @@ export interface ProcedureCode {
   procedureCodeId: number;
   code: string;
   description: string;
+  /** Up to 8 characters, all caps. Not in the real backend yet; the mock catalog carries it. */
+  shortName?: string | null;
   cdtCategory?: string | null;
   codeType?: string | null;
   defaultBillingOrder?: string | null;

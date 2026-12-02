@@ -408,9 +408,15 @@ export function CodeSearch({
   onSelect,
   usesArmedSelection,
   armedTeeth = [],
+  extras = [],
+  onChipPick,
   onClose,
 }: {
   codes?: DentalCode[];
+  /** Name-only rows listed after the dental codes: explosion codes (not wired up yet) or conditions. */
+  extras?: ChipDef[];
+  /** A condition row was picked; same as clicking its chip. */
+  onChipPick?: (chip: ChipDef, anchor: HTMLElement) => void;
   /** When false, close the results popup immediately (reverse morph). */
   active: boolean;
   onSelect: (code: DentalCode, input?: CodeInput) => void;
@@ -449,18 +455,24 @@ export function CodeSearch({
     return () => document.removeEventListener('mousedown', handleMouseDown);
   }, [active, onClose]);
 
-  const filtered = useMemo(() => {
-    if (!inputValue) return codes;
-    const q = inputValue.toLowerCase();
-    return codes.filter(c =>
-      c.code.includes(q) || c.description.toLowerCase().includes(q)
-    );
-  }, [inputValue, codes]);
-
-  const codeLabels = useMemo(
-    () => codes.map(c => `${c.code} - ${c.description}`),
-    [codes],
+  // Dental codes first, then the extras (name only: no code number or short name).
+  const rows = useMemo(
+    () => [
+      ...codes.map(code => ({ value: `${code.code} - ${code.description}`, code, chip: undefined })),
+      ...extras.map(chip => ({ value: chip.label, code: undefined, chip })),
+    ],
+    [codes, extras],
   );
+
+  const filtered = useMemo(() => {
+    if (!inputValue) return rows;
+    const q = inputValue.toLowerCase();
+    return rows.filter(({ code, value }) => code
+      ? code.code.includes(q) || code.description.toLowerCase().includes(q) || code.shortName?.toLowerCase().includes(q)
+      : value.toLowerCase().includes(q));
+  }, [inputValue, rows]);
+
+  const codeLabels = useMemo(() => rows.map(r => r.value), [rows]);
 
   const handleInputKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
@@ -495,7 +507,17 @@ export function CodeSearch({
           processingRef.current = true;
           queueMicrotask(() => { processingRef.current = false; });
           const code = codes.find(c => `${c.code} - ${c.description}` === val);
-          if (!code) return;
+          if (!code) {
+            const chip = extras.find(c => c.kind === 'condition' && c.label === val);
+            const at = document.querySelector<HTMLElement>('[role="option"][data-highlighted]');
+            if (chip && at) {
+              // A condition that needs a tooth or surface opens a popover anchored to this row, so keep the
+              // search text (and the row) in place, as for codes with required fields.
+              if (chip.requires === 'none') { skipInputUpdateRef.current = true; setInputValue(''); }
+              onChipPick?.(chip, at);
+            }
+            return;
+          }
           if (code.requires === 'none' || usesArmedSelection?.(code)) {
             skipInputUpdateRef.current = true;
             setInputValue('');
@@ -509,7 +531,7 @@ export function CodeSearch({
         }}
       >
         <ComboboxInput
-          placeholder="Search by code, explosion code or treatment plan template"
+          placeholder={{ explosion: 'Search by code or explosion code', condition: 'Search by code or condition' }[extras[0]?.kind as string] ?? 'Search by code'}
           aria-label="Search dental codes"
           className={styles.CodeSearchInput}
           autoFocus={active}
@@ -522,14 +544,24 @@ export function CodeSearch({
                 <ScrollAreaViewport>
                   <ScrollAreaContent className={scrollAreaStyles.BoundedContent}>
                     <BaseCombobox.List className={styles.CodeSearchList}>
-                      {filtered.map(code => {
-                        const label = `${code.code} - ${code.description}`;
-                        return (
-                          <ComboboxItem key={code.code} value={label}>
-                            <HighlightMatch text={label} query={inputValue} />
-                          </ComboboxItem>
-                        );
-                      })}
+                      {filtered.map(({ value, code, chip }) => (
+                        // Explosion codes aren't wired up yet: they're listed as designed, and picking one does nothing.
+                        <ComboboxItem key={value} value={value}>
+                          <span className={styles.CodeRow}>
+                            <span className={styles.CodeRowMain}>
+                              {code && <span className={styles.CodeBadge}><HighlightMatch text={code.code} query={inputValue} /></span>}
+                              <span className={styles.CodeDesc}>
+                                <HighlightMatch text={code ? code.description : value} query={inputValue} />
+                              </span>
+                              {code?.shortName && <span className={styles.CodeShort}><HighlightMatch text={code.shortName} query={inputValue} /></span>}
+                            </span>
+                            <span className={styles.CodeTag}>
+                              <span className={[styles.CodeTagDot, code ? styles.CodeTagDotCode : chip?.kind === 'condition' ? styles.CodeTagDotCond : styles.CodeTagDotExp].join(' ')} />
+                              {code ? 'Code' : chip?.kind === 'condition' ? 'Condition' : 'Exp code'}
+                            </span>
+                          </span>
+                        </ComboboxItem>
+                      ))}
                       <ComboboxEmpty>No matching codes</ComboboxEmpty>
                     </BaseCombobox.List>
                   </ScrollAreaContent>
@@ -955,6 +987,8 @@ export function CarePanel({ armedChipId, codes, onChipSelect, onCodeSelect, uses
                         onSelect={handleCodeSelect}
                         usesArmedSelection={usesArmedSelection}
                         armedTeeth={armedTeeth}
+                        extras={tab === 'new' ? PLAN_AND_EXPLOSION_CHIPS.filter(c => c.kind === 'explosion') : tab === 'existing' ? CONDITION_CHIPS : undefined}
+                        onChipPick={handleSelect}
                         onClose={closeCodeSearch}
                       />
                     ) : null}

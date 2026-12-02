@@ -898,6 +898,64 @@
   padding: var(--spacing-4);
 }
 
+/* One row: [code] description SHORT-NAME ........ ● category */
+.CodeRow {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-8);
+  min-width: 0;
+}
+
+.CodeRowMain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-8);
+}
+
+.CodeBadge {
+  composes: text-sm weight-700 from global;
+  flex: none;
+  padding: 0 var(--spacing-4);
+  border: 1px solid var(--grey-20);
+  border-radius: var(--radius-4);
+  background: var(--grey-10);
+  color: var(--grey-100);
+  line-height: 1.6rem;
+}
+
+.CodeDesc {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.CodeShort {
+  composes: text-sm weight-500 from global;
+  flex: none;
+  color: var(--grey-60);
+}
+
+.CodeTag {
+  composes: text-sm weight-400 from global;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-4);
+  color: var(--grey-80);
+}
+
+.CodeTagDot {
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+}
+
+.CodeTagDotCode { background: var(--green-80); }
+.CodeTagDotExp { background: var(--red-80); }
+.CodeTagDotCond { background: var(--orange-80); }
+
 .Legend {
   display: flex;
   flex-direction: column;

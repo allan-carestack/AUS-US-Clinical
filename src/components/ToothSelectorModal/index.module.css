@@ -1098,9 +1098,9 @@
   padding-bottom: 0;
 }
 
-/* Only when it directly follows the top section (with an ICD field between them the gap stays). */
-.QuickMain + .SummaryWrap[data-open] {
-  margin-top: calc(-1 * var(--spacing-12));
+/* Sits under the tooth grid, in the left column's spare space: 8px from the grid (the column gap is 12px). */
+.QuickCol .SummaryWrap[data-open] {
+  margin-top: calc(-1 * var(--spacing-4));
 }
 
 /* Class V: the regions that are switched off. */
