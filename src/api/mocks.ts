@@ -18,6 +18,7 @@ const mockCatalog: ProcedureCode[] = DENTAL_CODES.map((c, i) => ({
   procedureCodeId: 10_000 + i,
   code: c.code,
   description: c.description,
+  shortName: c.shortName,
   cdtCategory: null,
   codeType: null,
   defaultBillingOrder: null,

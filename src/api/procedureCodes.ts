@@ -24,6 +24,7 @@ export function toDentalCode(code: ProcedureCode): DentalCode {
   return {
     code: code.code,
     description: code.description,
+    shortName: code.shortName ?? undefined,
     requires: inferRequirement(code),
     area: code.area,
     icdRequired: code.isICDCodeMandatory,
