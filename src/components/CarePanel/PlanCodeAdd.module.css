@@ -43,7 +43,7 @@
 
 .Open .Expanded {
   grid-template-columns: 1fr;
-  width: 32rem;
+  width: 40rem;
   opacity: 1;
   pointer-events: auto;
 }
@@ -55,6 +55,22 @@
 .Open .Expanded > .Clip {
   width: 100%;
   overflow: visible; /* let the focus ring paint */
+}
+
+/* +Code and the slideout toggle read as one button (same as the Chart tab). */
+.SplitButton {
+  display: inline-flex;
+}
+
+.SplitButton > button:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.SplitButton > button:last-child {
+  margin-left: -1px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
 }
 
 .Tip {

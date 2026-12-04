@@ -79,6 +79,7 @@ export interface TreatmentPlanViewProps {
   /** When given, the header shows a +Code control that adds codes to the selected phase. */
   codes?: DentalCode[];
   onAddCode?: (code: DentalCode, input?: CodeInput) => void;
+  onOpenSlideout?: () => void;
 }
 
 /** Drag-and-drop state and handlers for reordering whole phases. */
@@ -204,10 +205,12 @@ function PlanHeader({
   onShowInsBreakdownChange,
   codes,
   onAddCode,
+  onOpenSlideout,
 }: {
   flat?: boolean;
   codes?: DentalCode[];
   onAddCode?: (code: DentalCode, input?: CodeInput) => void;
+  onOpenSlideout?: () => void;
   planLabel: string;
   onPlanLabelChange: (label: string) => void;
   status: string;
@@ -261,7 +264,7 @@ function PlanHeader({
       </div>
 
       <div className={styles.HeaderRight}>
-        {codes && onAddCode && <PlanCodeAdd codes={codes} onAddCode={onAddCode} />}
+        {codes && onAddCode && <PlanCodeAdd codes={codes} onAddCode={onAddCode} onOpenSlideout={onOpenSlideout} />}
         <Button variant="secondary" leftIcon={<RetryIcon />}>Recalculate</Button>
         <Checkbox
           checked={showInsBreakdown}
@@ -967,6 +970,7 @@ export function TreatmentPlanView({
   flat = false,
   codes,
   onAddCode,
+  onOpenSlideout,
 }: TreatmentPlanViewProps) {
   const [expandedPhases, setExpandedPhases] = useState<Set<string>>(() => {
     const first = plan.phases[0]?.id;
@@ -1377,6 +1381,7 @@ export function TreatmentPlanView({
         onShowInsBreakdownChange={setShowInsBreakdown}
         codes={codes}
         onAddCode={onAddCode}
+        onOpenSlideout={onOpenSlideout}
       />
 
       <div className={styles.Body}>

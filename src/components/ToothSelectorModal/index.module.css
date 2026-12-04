@@ -334,7 +334,7 @@
 .QuickMain {
   display: flex;
   gap: var(--spacing-16);
-  align-items: flex-start;
+  align-items: stretch;
 }
 
 .QuickCol {
@@ -1098,9 +1098,9 @@
   padding-bottom: 0;
 }
 
-/* Sits under the tooth grid, in the left column's spare space: 8px from the grid (the column gap is 12px). */
-.QuickCol .SummaryWrap[data-open] {
-  margin-top: calc(-1 * var(--spacing-4));
+/* Bottom of the left column, on the same line as the surface quick links beside it (the columns are stretched to match). */
+.QuickCol .SummaryWrap {
+  margin-top: auto;
 }
 
 /* Class V: the regions that are switched off. */
