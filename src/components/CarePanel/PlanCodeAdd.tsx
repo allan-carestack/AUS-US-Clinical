@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import Button from '../Button';
 import { Tooltip } from '../Tooltip';
 import { Kbd, KbdGroup } from '../Kbd';
-import { PlusIcon } from '../Icon';
+import { OpenPanelIcon, PlusIcon } from '../Icon';
 import { CodeSearch, type CodeInput, type DentalCode } from './index';
 import styles from './PlanCodeAdd.module.css';
 
@@ -13,9 +13,11 @@ const MORPH_MS = 220;
  * morphs into the code search, required tooth/surface/ICD input opens the tooth selector popover
  * over the picked list item, and Shift+N starts it from anywhere outside a text field.
  */
-export function PlanCodeAdd({ codes, onAddCode }: {
+export function PlanCodeAdd({ codes, onAddCode, onOpenSlideout }: {
   codes: DentalCode[];
   onAddCode: (code: DentalCode, input?: CodeInput) => void;
+  /** The split button's slideout half: open the Add Treatment slideout. */
+  onOpenSlideout?: () => void;
 }) {
   const [mode, setMode] = useState<'closed' | 'open' | 'closing'>('closed');
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -49,12 +51,26 @@ export function PlanCodeAdd({ codes, onAddCode }: {
     <div className={[styles.Root, open ? styles.Open : ''].filter(Boolean).join(' ')}>
       <div className={styles.Collapsed} aria-hidden={open}>
         <div className={styles.Clip}>
-          <Tooltip
-            content={<span className={styles.Tip}>Add code <KbdGroup><Kbd inverse>shift</Kbd><Kbd inverse>N</Kbd></KbdGroup></span>}
-            side="top"
-          >
-            <Button variant="secondary" leftIcon={<PlusIcon />} tabIndex={open ? -1 : 0} onClick={openSearch}>Code</Button>
-          </Tooltip>
+          <div className={styles.SplitButton}>
+            <Tooltip
+              content={<span className={styles.Tip}>Quick add <KbdGroup><Kbd inverse>shift</Kbd><Kbd inverse>N</Kbd></KbdGroup></span>}
+              side="top"
+            >
+              <Button variant="secondary" leftIcon={<PlusIcon />} tabIndex={open ? -1 : 0} onClick={openSearch}>Code</Button>
+            </Tooltip>
+            {onOpenSlideout && (
+              <Tooltip content="Open slideout" side="top">
+                <Button
+                  variant="secondary"
+                  iconOnly
+                  aria-label="Open slideout"
+                  leftIcon={<OpenPanelIcon />}
+                  tabIndex={open ? -1 : 0}
+                  onClick={onOpenSlideout}
+                />
+              </Tooltip>
+            )}
+          </div>
         </div>
       </div>
       <div className={styles.Expanded} aria-hidden={mode === 'closed'} inert={!open || undefined}>

@@ -2048,6 +2048,7 @@ export default function App() {
       onAddPhase={(afterPhaseId, phase) => addPhase(activePlan.id, afterPhaseId, phase)}
       codes={compact ? dentalCodes : undefined}
       onAddCode={compact ? (code, input) => handleCodeSearchSelect(code, { tab: 'new', txType: 'proposed' }, input) : undefined}
+      onOpenSlideout={compact ? () => setAddTreatmentOpen(true) : undefined}
       onSelectTargetPhase={(phaseId) => {
         setTargetPhaseByPlan((prev) => ({ ...prev, [activePlan.id]: phaseId }));
       }}
@@ -2155,7 +2156,7 @@ export default function App() {
 
       <IcdToggle />
 
-      <AddTreatmentSlideout open={workspaceTab === 'chart' && addTreatmentOpen} codes={dentalCodes} onAdd={addTreatmentRows} onClose={() => setAddTreatmentOpen(false)} />
+      <AddTreatmentSlideout open={addTreatmentOpen} codes={dentalCodes} onAdd={addTreatmentRows} onClose={() => setAddTreatmentOpen(false)} />
 
       {toothSelectorRequest && (() => {
         const draftRow = findChartEntry(toothSelectorRequest.rowId);
