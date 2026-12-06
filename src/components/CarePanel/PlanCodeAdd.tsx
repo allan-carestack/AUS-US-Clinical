@@ -76,7 +76,7 @@ export function PlanCodeAdd({ codes, onAddCode, onOpenSlideout }: {
       <div className={styles.Expanded} aria-hidden={mode === 'closed'} inert={!open || undefined}>
         <div className={styles.Clip}>
           {mode !== 'closed' ? (
-            <CodeSearch codes={codes} active={open} onSelect={onAddCode} onClose={closeSearch} />
+            <CodeSearch codes={codes} active={open} onSelect={onAddCode} onClose={closeSearch} onOpenSlideout={onOpenSlideout} />
           ) : null}
         </div>
       </div>

@@ -1011,6 +1011,36 @@
   min-height: 2.4rem;
 }
 
+/* While an error hangs under the fields, both columns open the same extra gap, so the rows stay level and the error has room. */
+.QuickMain .FieldRow {
+  transition: margin-bottom 140ms ease-out;
+}
+
+.QuickMain[data-field-error] .FieldRow {
+  margin-bottom: var(--spacing-6);
+}
+
+/* Input plus its error. The error hangs below the input without taking any height, so the popup doesn't jump when it appears. */
+.FieldCol {
+  position: relative;
+  flex: 0 1 13.2rem;
+  width: 13.2rem;
+  min-width: 0;
+}
+
+.FieldCol > .FieldInput {
+  width: 100%;
+}
+
+.FieldError {
+  composes: TypedErr;
+  position: absolute;
+  top: calc(100% + var(--spacing-4));
+  left: 0;
+  white-space: nowrap;
+  line-height: 1;
+}
+
 .FieldLabel {
   composes: text-lg weight-700 from global;
   white-space: nowrap;
