@@ -12,6 +12,7 @@ import scrollAreaStyles from '../ScrollArea/index.module.css';
 import { Popover, PopoverTrigger, PopoverContent } from '../Popover';
 import { ToothSelectorPopover } from '../ToothSelectorModal';
 import { icdConfigFor } from './icd';
+import { SlideoutTip } from './SlideoutTip';
 import { Tag } from '../Tag';
 import { Tooltip } from '../Tooltip';
 import { Kbd, KbdGroup } from '../Kbd';
@@ -411,6 +412,7 @@ export function CodeSearch({
   extras = [],
   onChipPick,
   onClose,
+  onOpenSlideout,
 }: {
   codes?: DentalCode[];
   /** Name-only rows listed after the dental codes: explosion codes (not wired up yet) or conditions. */
@@ -423,6 +425,8 @@ export function CodeSearch({
   usesArmedSelection?: (code: DentalCode) => boolean;
   armedTeeth?: string[];
   onClose: () => void;
+  /** Adds the "Looking for the slideout?" tip to the list footer; clicking its preview calls this. */
+  onOpenSlideout?: () => void;
 }) {
   const [inputValue, setInputValue] = useState('');
   // Code awaiting its required fields, with the list item the popover anchors to.
@@ -448,7 +452,7 @@ export function CodeSearch({
     const handleMouseDown = (e: MouseEvent) => {
       const target = e.target as HTMLElement;
       if (wrapperRef.current?.contains(target)) return;
-      if (target.closest('[role="listbox"], [data-code-input-popup], [data-tooth-selector-popup]')) return;
+      if (target.closest('[role="listbox"], [data-code-input-popup], [data-tooth-selector-popup], [data-slideout-tip]')) return;
       onClose();
     };
     document.addEventListener('mousedown', handleMouseDown);
@@ -570,6 +574,7 @@ export function CodeSearch({
                   <ScrollAreaThumb />
                 </ScrollAreaScrollbar>
               </ScrollArea>
+              {onOpenSlideout && <SlideoutTip onOpen={() => { onClose(); onOpenSlideout(); }} />}
             </BaseCombobox.Popup>
           </BaseCombobox.Positioner>
         </BaseCombobox.Portal>
@@ -990,6 +995,7 @@ export function CarePanel({ armedChipId, codes, onChipSelect, onCodeSelect, uses
                         extras={tab === 'new' ? PLAN_AND_EXPLOSION_CHIPS.filter(c => c.kind === 'explosion') : tab === 'existing' ? CONDITION_CHIPS : undefined}
                         onChipPick={handleSelect}
                         onClose={closeCodeSearch}
+                        onOpenSlideout={onOpenSlideout}
                       />
                     ) : null}
                   </div>
