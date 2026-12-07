@@ -928,7 +928,7 @@
 .HelpRow {
   display: grid;
   grid-template-columns: 11rem 1fr; /* fallback; see the subgrid rule below */
-  align-items: center;
+  align-items: start; /* a wrapped description keeps the keys level with its first line */
   gap: var(--spacing-12);
 
   & dt {
