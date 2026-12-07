@@ -28,7 +28,7 @@ import { ComboboxInput, ComboboxItem, ComboboxEmpty, Combobox } from './componen
 import { DENTAL_CODES } from './components/CarePanel/dentalCodes';
 import { TreatmentPlanView } from './components/TreatmentPlanView';
 import { PlannerSidebar, type SidebarPhaseStatus } from './components/PlannerSidebar';
-import { IcdToggle } from './components/CarePanel/IcdToggle';
+import { UsToothSelectorToggle } from './components/CarePanel/UsToothSelectorToggle';
 import { AddTreatmentSlideout, type TreatmentRow } from './components/AddTreatmentSlideout';
 import {
   cloneTreatmentPlanMock,
@@ -2154,7 +2154,7 @@ export default function App() {
         </div>
       </div>
 
-      <IcdToggle />
+      <UsToothSelectorToggle />
 
       <AddTreatmentSlideout open={addTreatmentOpen} codes={dentalCodes} onAdd={addTreatmentRows} onClose={() => setAddTreatmentOpen(false)} />
 

@@ -2,10 +2,10 @@ import { useEffect } from 'react';
 import { getArchRows } from '../Odontogram/toothData';
 import { Popover, PopoverContent } from '../Popover';
 import type { AreaType } from '../CarePanel/data';
-import { ToothQuickEntry, type IcdConfig } from './ToothQuickEntry';
+import { ToothQuickEntry, type AlternatesConfig, type CommitExtras, type IcdConfig } from './ToothQuickEntry';
 import { markToothSelectorOpen } from './useToothSelectorOpen';
 
-export type { IcdConfig };
+export type { AlternatesConfig, CommitExtras, IcdConfig };
 import styles from './index.module.css';
 
 export interface ToothSelectorPopoverProps {
@@ -27,9 +27,13 @@ export interface ToothSelectorPopoverProps {
   queueIds?: string[];
   surfaceLetters: string;
   /** Final submit — fired once, on the last Enter / Add. */
-  onCommit?: (toothId: string, surfaceLetters: string, more: boolean, icd: string[]) => void;
+  onCommit?: (toothId: string, surfaceLetters: string, more: boolean, icd: string[], extras: CommitExtras) => void;
   /** ICD field settings; omit to hide the field. */
   icd?: IcdConfig;
+  /** Alternate-code rules for the code (US tooth selector); omit to hide them. */
+  alternates?: AlternatesConfig;
+  /** Shows the optional modifiers field (US tooth selector). */
+  modifiers?: boolean;
   /** Enables Shift+Enter: add and keep the popover open for the next tooth. */
   allowMore?: boolean;
   /** Where focus goes when the popover closes. */
@@ -46,7 +50,7 @@ const VALID_TEETH = new Set(
 
 export function ToothSelectorPopover({
   open, onOpenChange, anchor, side = 'top', title, requiresSurface, area,
-  toothId, queueIds, surfaceLetters, onCommit, allowMore, icd, finalFocus,
+  toothId, queueIds, surfaceLetters, onCommit, allowMore, icd, alternates, modifiers, finalFocus,
 }: ToothSelectorPopoverProps) {
   // While this is open it has the user's attention, not the odontogram behind it (see useToothSelectorOpen).
   useEffect(() => (open ? markToothSelectorOpen() : undefined), [open]);
@@ -74,7 +78,9 @@ export function ToothSelectorPopover({
           surfaceLetters={surfaceLetters}
           allowMore={allowMore}
           icd={icd}
-          onCommit={(t, s, more, codes) => onCommit?.(t, s, more, codes)}
+          alternates={alternates}
+          modifiers={modifiers}
+          onCommit={(t, s, more, codes, extras) => onCommit?.(t, s, more, codes, extras)}
         />
       </PopoverContent>
     </Popover>

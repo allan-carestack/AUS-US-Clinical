@@ -56,12 +56,12 @@ export function PlanCodeAdd({ codes, onAddCode, onOpenSlideout }: {
               content={<span className={styles.Tip}>Quick add <KbdGroup><Kbd inverse>shift</Kbd><Kbd inverse>N</Kbd></KbdGroup></span>}
               side="top"
             >
-              <Button variant="secondary" leftIcon={<PlusIcon />} tabIndex={open ? -1 : 0} onClick={openSearch}>Code</Button>
+              <Button variant="primary" leftIcon={<PlusIcon />} tabIndex={open ? -1 : 0} onClick={openSearch}>Code</Button>
             </Tooltip>
             {onOpenSlideout && (
               <Tooltip content="Open slideout" side="top">
                 <Button
-                  variant="secondary"
+                  variant="primary"
                   iconOnly
                   aria-label="Open slideout"
                   leftIcon={<OpenPanelIcon />}
@@ -76,7 +76,7 @@ export function PlanCodeAdd({ codes, onAddCode, onOpenSlideout }: {
       <div className={styles.Expanded} aria-hidden={mode === 'closed'} inert={!open || undefined}>
         <div className={styles.Clip}>
           {mode !== 'closed' ? (
-            <CodeSearch codes={codes} active={open} onSelect={onAddCode} onClose={closeSearch} onOpenSlideout={onOpenSlideout} />
+            <CodeSearch codes={codes} active={open} onSelect={onAddCode} onClose={closeSearch} onOpenSlideout={onOpenSlideout} primarySplit />
           ) : null}
         </div>
       </div>
