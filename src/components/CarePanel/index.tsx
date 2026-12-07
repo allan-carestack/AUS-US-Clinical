@@ -11,7 +11,7 @@ import { ScrollArea, ScrollAreaViewport, ScrollAreaContent, ScrollAreaScrollbar,
 import scrollAreaStyles from '../ScrollArea/index.module.css';
 import { Popover, PopoverTrigger, PopoverContent } from '../Popover';
 import { ToothSelectorPopover } from '../ToothSelectorModal';
-import { icdConfigFor } from './icd';
+import { alternatesFor, icdConfigFor, usToothSelectorOn } from './usToothSelector';
 import { SlideoutTip } from './SlideoutTip';
 import { Tag } from '../Tag';
 import { Tooltip } from '../Tooltip';
@@ -82,6 +82,8 @@ export interface CodeInput {
   surface: string;
   /** ICD codes entered in the popover (not stored on the row yet). */
   icd?: string[];
+  /** Modifiers entered in the popover (not stored on the row yet). */
+  modifiers?: string[];
 }
 
 interface Appointment {
@@ -413,6 +415,7 @@ export function CodeSearch({
   onChipPick,
   onClose,
   onOpenSlideout,
+  primarySplit,
 }: {
   codes?: DentalCode[];
   /** Name-only rows listed after the dental codes: explosion codes (not wired up yet) or conditions. */
@@ -425,8 +428,10 @@ export function CodeSearch({
   usesArmedSelection?: (code: DentalCode) => boolean;
   armedTeeth?: string[];
   onClose: () => void;
-  /** Adds the "Looking for the slideout?" tip to the list footer; clicking its preview calls this. */
+  /** Set where +Code is a split button: adds the "Looking for the slideout?" tip to the list footer. */
   onOpenSlideout?: () => void;
+  /** The split button is a primary one (Tx planner): the tip's preview shows it that way. */
+  primarySplit?: boolean;
 }) {
   const [inputValue, setInputValue] = useState('');
   // Code awaiting its required fields, with the list item the popover anchors to.
@@ -574,7 +579,7 @@ export function CodeSearch({
                   <ScrollAreaThumb />
                 </ScrollAreaScrollbar>
               </ScrollArea>
-              {onOpenSlideout && <SlideoutTip onOpen={() => { onClose(); onOpenSlideout(); }} />}
+              {onOpenSlideout && <SlideoutTip primary={primarySplit} />}
             </BaseCombobox.Popup>
           </BaseCombobox.Positioner>
         </BaseCombobox.Portal>
@@ -582,12 +587,13 @@ export function CodeSearch({
       {pending && (() => {
         const { code, anchor } = pending;
         const label = `${code.code} - ${code.description}`;
-        const submit = (input: CodeInput, more = false) => {
+        // An alternate picked in the popover is added in place of the code that was searched.
+        const submit = (input: CodeInput, more = false, alternate?: string) => {
           if (!more) {
             setPending(null);
             setInputValue('');
           }
-          onSelect(code, input);
+          onSelect((alternate && DENTAL_CODES.find(c => c.code === alternate)) || code, input);
         };
         const focusSearch = () => document.querySelector<HTMLElement>('input[aria-label="Search dental codes"]');
         const dismiss = (open: boolean) => { if (!open) setPending(null); };
@@ -601,7 +607,9 @@ export function CodeSearch({
             finalFocus={focusSearch}
             allowMore
             icd={icdConfigFor(code)}
-            onCommit={(t, sf, more, icd) => submit({ thArea: t, surface: sf, icd }, more)}
+            alternates={alternatesFor(code)}
+            modifiers={usToothSelectorOn()}
+            onCommit={(t, sf, more, icd, x) => submit({ thArea: t, surface: sf, icd, modifiers: x.modifiers }, more, x.code)}
             title={label}
             requiresSurface={needsSurface}
             area={code.requires === 'area' ? (code.area ?? 'quadrant') : undefined}

@@ -2,12 +2,16 @@ import { useEffect, useId, useRef, useState } from 'react';
 import Button from '../Button';
 import { Kbd, KbdGroup } from '../Kbd';
 import { PopoverHeader, PopoverClose, PopoverTitle } from '../Popover';
-import { CloseIcon, HelpIcon } from '../Icon';
+import { CloseIcon, HelpIcon, InfoOutlineIcon } from '../Icon';
 import { Radio, RadioGroup } from '../Radio';
 import { Combobox, ComboboxInput, ComboboxContent, ComboboxItemMulti, ComboboxEmpty } from '../Combobox';
 import { SurfaceQuicklinks } from './ToothGrid';
 import { buildRegularGridRows } from './toothGridRows';
 import { ICD_OPTIONS } from './icdCodes';
+import { MODIFIER_OPTIONS } from './modifierCodes';
+import { usLabel, usToFdi } from './usNumbering';
+import { usToothSelectorOn } from '../CarePanel/usToothSelector';
+import { Tooltip } from '../Tooltip';
 import { AREA_OPTIONS, type AreaType } from '../CarePanel/data';
 import styles from './index.module.css';
 
@@ -35,6 +39,21 @@ export interface IcdConfig {
   defaults: string[];
 }
 
+/** Alternate-code rules for the code being added (US tooth selector). */
+export interface AlternatesConfig {
+  /** A Message rule: shown as a notice under the options. */
+  message?: string;
+  /** The code being added comes first, then its alternates. `hint` is the rule's validation message. */
+  options: { code: string; title: string; hint?: string }[];
+}
+
+/** What the popover hands back besides the tooth, surface and ICD codes. */
+export interface CommitExtras {
+  modifiers: string[];
+  /** The alternate code picked instead of the one being added; unset when the original is kept. */
+  code?: string;
+}
+
 interface Props {
   title: string;
   requiresSurface: boolean;
@@ -47,8 +66,12 @@ interface Props {
   surfaceLetters: string;
   /** Omit to hide the ICD field (codes that don't use one). */
   icd?: IcdConfig;
+  /** Alternate-code rules; omit when the code has none. */
+  alternates?: AlternatesConfig;
+  /** Shows the (optional) modifiers field. */
+  modifiers?: boolean;
   /** Called once per tooth. `more` = keep the popover open for the next one. */
-  onCommit: (toothId: string, surfaceLetters: string, more: boolean, icd: string[]) => void;
+  onCommit: (toothId: string, surfaceLetters: string, more: boolean, icd: string[], extras: CommitExtras) => void;
   /** Enables Shift+Enter (apply and keep going). Off where the caller can't take repeat adds. */
   allowMore?: boolean;
 }
@@ -67,6 +90,8 @@ const KbdEnter = () => <Kbd><EnterIcon /></Kbd>;
 const KbdShiftEnter = () => <KbdGroup><Kbd>shift</Kbd><KbdEnter /></KbdGroup>;
 
 type Field = 'tooth' | 'surface' | 'icd';
+/** Where focus last was, for the footer legend and the help panel. */
+type Step = 'tooth' | 'surface' | 'extra';
 
 /**
  * Keyboard-first entry. Tooth frame: type digits (S = supernumerary, R = regular).
@@ -78,32 +103,37 @@ type Field = 'tooth' | 'surface' | 'icd';
  * Shift+Enter applies to the current tooth only, promotes the next one and stays.
  * Nothing reaches the caller until an apply.
  */
-export function ToothQuickEntry({ title, requiresSurface, area, validTeeth, toothId, queueIds, surfaceLetters, icd, onCommit, allowMore }: Props) {
+export function ToothQuickEntry({ title: baseTitle, requiresSurface, area, validTeeth, toothId, queueIds, surfaceLetters, icd, alternates, modifiers, onCommit, allowMore }: Props) {
   const [sup, setSup] = useState(false);
+  /** US tooth selector: teeth are numbered 1–32 / A–T (supernumerary 51–82 / AS–TS) instead of FDI. Ids stay FDI underneath. */
+  const [us] = useState(usToothSelectorOn);
+  const label = (id: string) => (us ? usLabel(id) : id);
   /** Set by Shift+Enter: the user has started a multi-tooth entry, even with one tooth so far. */
   const [multiMode, setMultiMode] = useState(!!queueIds?.length);
-  const [step, setStep] = useState<'tooth' | 'surface' | 'icd'>('tooth');
+  const [step, setStep] = useState<Step>('tooth');
   const [buffer, setBuffer] = useState('');
   const [current, setCurrent] = useState(toothId);
   const [queue, setQueue] = useState<string[]>(queueIds ?? []);
   const [surface, setSurface] = useState(surfaceLetters);
+  const [la, setLa] = useState(false); // labial was typed as "La", so the field shows La instead of B
   /** Every required field that was empty at the last submit. Each clears as that field is edited. */
   const [invalid, setInvalid] = useState<Field[]>([]);
   const clear = (f: Field) => setInvalid(l => (l.includes(f) ? l.filter(x => x !== f) : l));
   const [icdChips, setIcdChips] = useState<string[]>(icd?.defaults ?? []);
   const [icdMsg, setIcdMsg] = useState('');
-  const [icdQuery, setIcdQuery] = useState('');
+  const [mods, setMods] = useState<string[]>([]);
+  /** The code being added: the original, or one of its alternates (the title follows). */
+  const [altCode, setAltCode] = useState(alternates?.options[0].code ?? '');
+  const swapped = alternates && altCode !== alternates.options[0].code ? altCode : undefined;
+  const title = alternates?.options.find(o => o.code === altCode)?.title ?? baseTitle;
   const [helpOpen, setHelpOpen] = useState(false);
   const [areaId, setAreaId] = useState('');
   const [areaQuery, setAreaQuery] = useState('');
   // Class V (cervical) fills only the buccal/facial and lingual surfaces: M, O, D and I are switched off.
   const [classV, setClassV] = useState(false);
   const helpRef = useRef<HTMLDivElement>(null);
-  const icdHighlight = useRef<unknown>(undefined);
   const toothRef = useRef<HTMLInputElement>(null);
   const surfaceRef = useRef<HTMLInputElement>(null);
-  const icdId = useId() + '-icd';
-  const icdFocus = () => document.getElementById(icdId)?.focus();
   const toothInputId = useId() + '-tooth';
   const surfaceInputId = useId() + '-surface';
 
@@ -111,9 +141,10 @@ export function ToothQuickEntry({ title, requiresSurface, area, validTeeth, toot
   const startOnSurface = !!toothId && requiresSurface && !surfaceLetters;
   useEffect(() => { (startOnSurface ? surfaceRef : toothRef).current?.focus(); }, []);
 
-  const typedId = buffer ? (sup ? `S${buffer}` : buffer) : '';
-  // Supernumerary teeth reuse the regular numbering with an S prefix (S13, S55, …).
-  const typedValid = validTeeth.has(sup ? typedId.slice(1) : typedId);
+  // Supernumerary teeth reuse the regular numbering with an S prefix (S13, S55, …). In US numbering the typed number is translated first.
+  const typedFdi = us ? usToFdi(buffer, sup) : buffer;
+  const typedId = buffer && typedFdi ? (sup ? `S${typedFdi}` : typedFdi) : us ? '' : buffer;
+  const typedValid = !!typedFdi && validTeeth.has(typedFdi);
   /** The one orange tooth: a valid typed tooth right away, otherwise the confirmed current one. */
   const highlighted = typedValid ? typedId : current;
   const uniq = (l: string[]) => [...new Set(l.filter(Boolean))];
@@ -131,7 +162,7 @@ export function ToothQuickEntry({ title, requiresSurface, area, validTeeth, toot
   const showSummary = requiresSurface && ((multiMode && teeth.length > 0) || uniq([...queue, current]).length > 1);
   /** The field lists the chosen teeth, comma-separated. The trailing comma shows only on the tooth step, once Shift+Enter
    *  has started a list or a next number is being typed; a lone tooth stays a bare number. */
-  const listed = uniq([...queue, current]).join(', ');
+  const listed = uniq([...queue, current]).map(label).join(', ');
   const prefix = listed && step === 'tooth' && (multiMode || buffer) ? `${listed}, ` : listed;
   // A long list scrolls so the newest tooth and the caret stay in view.
   useEffect(() => { const el = toothRef.current; if (el) el.scrollLeft = el.scrollWidth; }, [prefix, buffer]);
@@ -152,21 +183,25 @@ export function ToothQuickEntry({ title, requiresSurface, area, validTeeth, toot
   const areaError = invalid.includes('tooth') ? 'Type an area or click one'
     : areaQuery && !areaMatches.length ? `No area matches "${areaQuery.trim()}"` : '';
   const toothError = invalid.includes('tooth') ? 'Type a tooth number'
-    : buffer.length >= 2 && !typedValid ? `${typedId} can't be selected` : '';
+    : buffer.length >= 2 && !typedValid ? `${us ? buffer : typedId} can't be selected` : '';
 
-  /** Tab / Shift+Tab loops through tooth → surface → ICD instead of leaving the popover. */
+  /** Tab / Shift+Tab loops through the fields (alternates, tooth, surface, ICD, modifiers) instead of leaving the popover. */
   const cycleFocus = (e: React.KeyboardEvent) => {
     if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey) return;
+    const body = e.currentTarget as HTMLElement;
     const stops = [
+      body.querySelector<HTMLElement>('[data-alt-field]'),
       toothRef.current,
       requiresSurface ? surfaceRef.current : null,
-      icd ? (e.currentTarget as HTMLElement).querySelector<HTMLElement>('[data-icd-field]') : null,
+      ...body.querySelectorAll<HTMLElement>('[data-chips-field]'),
     ].filter((el): el is HTMLElement => !!el);
     const at = stops.findIndex(el => el.contains(e.target as Node));
     if (at < 0) return;
     e.preventDefault();
     const next = stops[(at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length];
-    (next.hasAttribute('data-icd-field') ? document.getElementById(icdId) : next)?.focus();
+    (next.matches('[data-chips-field]') ? next.querySelector<HTMLElement>('input')
+      : next.matches('[data-alt-field]') ? next.querySelector<HTMLElement>('[role="radio"][tabindex="0"]')
+      : next)?.focus();
   };
 
   /** Enter on any other control in the form (a button, a radio, a cell) submits it too. The text fields handle their own Enter (the ICD one picks a highlighted option first). */
@@ -195,8 +230,10 @@ export function ToothQuickEntry({ title, requiresSurface, area, validTeeth, toot
     return !bad.length;
   };
 
+  const emit = (t: string, letters: string, more: boolean) => onCommit(t, letters, more, icdChips, { modifiers: mods, code: swapped });
+
   const commit = (list: string[], letters: string, more: boolean) => {
-    list.forEach(t => onCommit(t, letters, more, icdChips));
+    list.forEach(t => emit(t, letters, more));
     if (!more) return;
     setCurrent(''); setQueue([]); setSurface(''); setBuffer(''); setInvalid([]); setMultiMode(false);
     toothRef.current?.focus();
@@ -207,10 +244,10 @@ export function ToothQuickEntry({ title, requiresSurface, area, validTeeth, toot
   };
 
   /** Apply to just the orange tooth, then move to the next selected one. */
-  const applyCurrent = () => {
+  const applyCurrent = (letters = surface) => {
     const id = highlighted || queue[queue.length - 1];
-    if (!ready(surface, id ? [id] : [])) return;
-    onCommit(id, surface, true, icdChips);
+    if (!ready(letters, id ? [id] : [])) return;
+    emit(id, letters, true);
     const rest = uniq([...queue, current]).filter(t => t !== id);
     const next = rest[rest.length - 1];
     setSurface(''); setBuffer(''); setInvalid([]);
@@ -269,26 +306,24 @@ export function ToothQuickEntry({ title, requiresSurface, area, validTeeth, toot
     const toV = v === 'v';
     setClassV(toV);
     if (toV) setSurface(s => s.replace(/[MODI]/g, ''));
+    cancelL();
     clear('surface');
     surfaceRef.current?.focus();
   };
 
-  /** `more` (Shift+Enter) adds the row but keeps the popover open, with the field cleared for the next area. */
-  const submitArea = (more = false) => {
+  /** An area code takes one area, so there is no keep-open variant. */
+  const submitArea = () => {
     const bad: Field[] = [];
     if (!pickedArea) bad.push('tooth');
     if (icd?.required && !icdChips.length) { bad.push('icd'); setIcdMsg('Add an ICD code to continue'); }
     setInvalid(bad);
     if (bad.length) return;
-    onCommit(pickedArea, '', more, icdChips);
-    if (!more) return;
-    setAreaId(''); setAreaQuery(''); setInvalid([]);
-    toothRef.current?.focus();
+    emit(pickedArea, '', false);
   };
 
   const areaKey = (e: React.KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === 'Enter') { e.preventDefault(); submitArea(!!allowMore && e.shiftKey); }
+    if (e.key === 'Enter') { e.preventDefault(); submitArea(); }
     // Quadrants sit in a 2×2, so the arrows move across the grid: ← / → within the row (index ^ 1), ↑ / ↓ within the column (index ^ 2).
     // Only while nothing is typed: otherwise ← / → move the caret and ↑ / ↓ step through the matches.
     else if (area === 'quadrant' && !areaQuery && e.key.startsWith('Arrow')) {
@@ -305,25 +340,49 @@ export function ToothQuickEntry({ title, requiresSurface, area, validTeeth, toot
     }
   };
 
-  const applyKey = (e: React.KeyboardEvent) => {
-    if (area) { submitArea(!!allowMore && e.shiftKey); return; }
-    if (allowMore && e.shiftKey) applyCurrent(); else trySubmit(teeth, surface, false);
+  const applyKey = (e: React.KeyboardEvent, letters = surface) => {
+    if (area) { submitArea(); return; }
+    if (allowMore && e.shiftKey) applyCurrent(letters); else trySubmit(teeth, letters, false);
   };
+
+  // L is lingual, but "La" is labial (same as B). So L waits a moment: an A right after it makes it labial instead.
+  const lPending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const wordPos = useRef(0); // how far into "labial" the user has typed, so the rest of the word is swallowed
+  const cancelL = () => { clearTimeout(lPending.current); lPending.current = undefined; };
+  const flushL = () => { if (lPending.current) { cancelL(); toggleLetter('L'); } };
+  /** Resolve a waiting L now and return the letters it produces, for callers that read `surface` right away. */
+  const takePendingL = () => {
+    if (!lPending.current) return surface;
+    cancelL();
+    const next = surface.includes('L') ? surface.replace('L', '') : surface + 'L';
+    setSurface(next);
+    return next;
+  };
+  useEffect(() => cancelL, []);
+  useEffect(() => { if (!surface.includes('B')) setLa(false); }, [surface]);
 
   const surfaceKey = (e: React.KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    const k = e.key;
-    if (k === 'Enter') { e.preventDefault(); applyKey(e); }
-    else if (k === 'Backspace') { e.preventDefault(); setSurface(s => s.slice(0, -1)); }
-    else if (/^[modblip]$/i.test(k)) { e.preventDefault(); toggleLetter(k.toUpperCase()); clear('surface'); }  // Class V: toggleLetter ignores M, O, D, I
-  };
-
-  // Enter with no option highlighted in the list applies, like on the other fields.
-  const icdKey = (e: React.KeyboardEvent) => {
-    if (e.key === 'Backspace' && !icdQuery) { setIcdChips(l => l.slice(0, -1)); return; }
-    if (e.key !== 'Enter' || icdHighlight.current !== undefined) return;
+    const k = e.key, lk = k.toLowerCase();
+    const WORD = 'labial';
+    if (k === 'Enter') { e.preventDefault(); wordPos.current = 0; applyKey(e, takePendingL()); return; }
+    if (k === 'Backspace') { e.preventDefault(); wordPos.current = 0; flushL(); setSurface(s => s.slice(0, -1)); return; }
+    // Shift+S / Shift+R switch dentition and 1 / 5 switch class, without leaving the field.
+    if (e.shiftKey && (lk === 's' || lk === 'r')) { e.preventDefault(); wordPos.current = 0; flushL(); switchTab(lk === 's'); return; }
+    if (k === '1' || k === '5') { e.preventDefault(); wordPos.current = 0; flushL(); selectClass(k === '5' ? 'v' : '1'); return; }
+    if (!/^[modblipa]$/i.test(k)) return;
     e.preventDefault();
-    applyKey(e);
+    // Rest of a typed "labial" (a, b, i, a, l) is part of the word, not new surfaces.
+    if (wordPos.current >= 2 && lk === WORD[wordPos.current]) { wordPos.current = (wordPos.current + 1) % WORD.length; return; }
+    wordPos.current = 0;
+    clear('surface');
+    if (lk === 'a') {
+      if (lPending.current) { cancelL(); toggleLetter('B'); setLa(true); wordPos.current = 2; }
+      return; // a lone A means nothing
+    }
+    flushL();
+    if (lk === 'l') lPending.current = setTimeout(() => { lPending.current = undefined; toggleLetter('L'); }, 400);
+    else toggleLetter(k.toUpperCase()); // Class V: toggleLetter ignores M, O, D, I
   };
 
   // Clicks must not steal focus from the frame (Enter on a focused cell would double-fire).
@@ -355,7 +414,7 @@ export function ToothQuickEntry({ title, requiresSurface, area, validTeeth, toot
       ].filter(Boolean).join(' ')}
       onClick={e => clickTooth(id, e)}
     >
-      {id}
+      {label(id)}
     </button>
   );
 
@@ -387,6 +446,29 @@ export function ToothQuickEntry({ title, requiresSurface, area, validTeeth, toot
       <div className={styles.QuickShell}>
         <div className={styles.QuickInner} inert={helpOpen}>
           <div className={styles.QuickBody} onKeyDown={e => { cycleFocus(e); enterSubmits(e); }}>
+            {alternates && (
+              <div className={styles.AltBlock}>
+                <div className={styles.AltRow} data-alt-field onFocus={() => setStep('extra')}>
+                  <span className={styles.AltLabel}>Alternate codes :</span>
+                  <RadioGroup className={styles.AltGroup} aria-label="Code to add" value={altCode} onValueChange={v => setAltCode(v as string)}>
+                    {alternates.options.map((o, i) => (
+                      <Radio key={o.code} value={o.code}>
+                        <span className={styles.AltOption}>
+                          {o.title}
+                          {i === 0 && <span className={styles.AltKeep}>as chosen</span>}
+                          {o.hint && (
+                            <Tooltip content={o.hint} side="top">
+                              <span className={styles.AltInfo} aria-label={o.hint}><InfoOutlineIcon /></span>
+                            </Tooltip>
+                          )}
+                        </span>
+                      </Radio>
+                    ))}
+                  </RadioGroup>
+                </div>
+                {alternates.message && <div className={styles.AltNotice} role="note">{alternates.message}</div>}
+              </div>
+            )}
             <div className={styles.QuickMain} data-field-error={!!(toothError || areaError || invalid.includes('surface')) || undefined}>
               {area && (
                 <div className={styles.QuickCol}>
@@ -493,7 +575,7 @@ export function ToothQuickEntry({ title, requiresSurface, area, validTeeth, toot
                       <span className={styles.SummaryLabel}>{multiMode || teeth.length > 1 ? 'Adding to' : 'Adding'}</span>
                       {teeth.map(t => (
                         <span key={t} className={[styles.IcdChip, t === highlighted ? styles.ChipCurrent : ''].join(' ')}>
-                          #{t}
+                          #{label(t)}
                         </span>
                       ))}
                       {requiresSurface && (
@@ -520,13 +602,19 @@ export function ToothQuickEntry({ title, requiresSurface, area, validTeeth, toot
                       id={surfaceInputId}
                       data-first-focus={startOnSurface || undefined}
                       className={styles.FieldInput}
-                      readOnly
+                      // Not readOnly: a read-only input never shows a caret. The letters are applied by surfaceKey; anything else is
+                      // dropped because the value is controlled, and inputMode keeps soft keyboards away.
+                      inputMode="none"
+                      onChange={() => {}}
                       autoComplete="off"
                       placeholder={classV ? 'B or L' : 'M O D B L'}
-                      value={surface}
+                      value={la ? surface.replace('B', 'La') : surface}
                       aria-invalid={invalid.includes('surface') || undefined}
                       onKeyDown={surfaceKey}
                       onFocus={() => setStep('surface')}
+                      onBlur={() => { wordPos.current = 0; flushL(); }}
+                      // Tab selects the whole value; keep the caret after the last letter, where Backspace acts.
+                      onSelect={e => { const el = e.currentTarget, n = el.value.length; if (el.selectionStart !== n || el.selectionEnd !== n) el.setSelectionRange(n, n); }}
                     />
                     {invalid.includes('surface') && <span className={styles.FieldError} role="alert">Select a surface</span>}
                     </div>
@@ -577,7 +665,7 @@ export function ToothQuickEntry({ title, requiresSurface, area, validTeeth, toot
                     <div className={styles.QuickPicks} data-hidden={classV || undefined} inert={classV}>
                       <SurfaceQuicklinks
                         surfaceLetters={surface}
-                        onSelect={letters => { setSurface(letters); clear('surface'); surfaceRef.current?.focus(); }}
+                        onSelect={letters => { cancelL(); setLa(false); setSurface(letters); clear('surface'); surfaceRef.current?.focus(); }}
                       />
                     </div>
                   </div>
@@ -586,58 +674,50 @@ export function ToothQuickEntry({ title, requiresSurface, area, validTeeth, toot
             </div>
 
             {icd && (
-              <div className={styles.IcdBlock}>
-                <div className={styles.IcdRow}>
-                  <label htmlFor={icdId}>ICD code {icd.required && <span className={styles.Req}>*</span>}</label>
-                  <div data-icd-field className={[styles.IcdField, invalid.includes('icd') ? styles.IcdFieldInvalid : ''].join(' ')} onFocus={() => setStep('icd')}>
-                    <Combobox
-                      multiple
-                      items={ICD_OPTIONS.map(o => o.code)}
-                      filter={null}
-                      inputValue={icdQuery}
-                      onItemHighlighted={v => { icdHighlight.current = v; }}
-                      onInputValueChange={setIcdQuery}
-                      value={icdChips}
-                      onValueChange={v => { setIcdChips(v as string[]); setIcdMsg(''); clear('icd'); }}
-                    >
-                      <ComboboxInput id={icdId} className={styles.IcdGroup} placeholder={icdChips.length ? '' : 'Search ICD code'} onKeyDown={icdKey}>
-                        {icdChips.map(c => (
-                          <span key={c} className={styles.IcdChip}>
-                            {c}
-                            <button type="button" tabIndex={-1} className={styles.ChipX} aria-label={`Remove ${c}`} onClick={() => setIcdChips(l => l.filter(x => x !== c))}>×</button>
-                          </span>
-                        ))}
-                      </ComboboxInput>
-                      <ComboboxContent>
-                        {ICD_OPTIONS.filter(o => `${o.code} ${o.label}`.toLowerCase().includes(icdQuery.trim().toLowerCase())).map(o => (
-                          <ComboboxItemMulti key={o.code} value={o.code} subtext={o.label}>{o.code}</ComboboxItemMulti>
-                        ))}
-                        <ComboboxEmpty>No matching ICD codes</ComboboxEmpty>
-                      </ComboboxContent>
-                    </Combobox>
-                  </div>
-                </div>
-                {invalid.includes('icd') && icdMsg && <div className={styles.TypedErr} role="alert">{icdMsg}</div>}
-              </div>
+              <ChipsField
+                label="ICD code"
+                required={icd.required}
+                placeholder="Search ICD code"
+                emptyText="No matching ICD codes"
+                options={ICD_OPTIONS}
+                chips={icdChips}
+                onChange={v => { setIcdChips(v); setIcdMsg(''); clear('icd'); }}
+                invalid={invalid.includes('icd')}
+                message={icdMsg}
+                onApply={applyKey}
+                onFocus={() => setStep('extra')}
+              />
+            )}
+
+            {modifiers && (
+              <ChipsField
+                label="Modifiers"
+                placeholder="Select"
+                emptyText="No matching modifiers"
+                options={MODIFIER_OPTIONS}
+                chips={mods}
+                onChange={setMods}
+                onApply={applyKey}
+                onFocus={() => setStep('extra')}
+              />
             )}
 
           </div>
 
           <div className={styles.QuickFooter}>
             <span className={styles.FooterLegend}>
-              {(area ? !!pickedArea : teeth.length > 0) && (
-                <>
-                  {allowMore && (
-                    <span key="shift" className={styles.LegendItem}>
-                      <KbdShiftEnter /> {area ? 'Apply and add another area' : step === 'tooth' ? 'to select another tooth' : multi ? `Apply ${highlighted || 'tooth'} and go on` : 'Apply and next tooth'}
-                    </span>
-                  )}
-                </>
+              {!missing && (
+                <span key="enter" className={styles.LegendItem}><KbdEnter /> apply</span>
+              )}
+              {!area && allowMore && teeth.length > 0 && (
+                <span key="shift" className={styles.LegendItem}>
+                  <KbdShiftEnter /> {step === 'tooth' ? 'to select another tooth' : multi ? `apply to ${highlighted ? `#${label(highlighted)}` : 'this tooth'} only` : 'apply, then add another tooth'}
+                </span>
               )}
             </span>
             <span className={styles.CollapseX} data-open={split || undefined} inert={!split}>
               <span>
-                <Button variant="secondary" disabled={!!missing} title={`Apply to tooth ${highlighted} only`} onClick={applyCurrent}>Apply</Button>
+                <Button variant="primary" disabled={!!missing} title={`Apply to tooth ${label(highlighted)} only`} onClick={() => applyCurrent()}>Apply</Button>
               </span>
             </span>
             <Button variant="primary" disabled={!!missing} onClick={() => (area ? submitArea() : trySubmit(teeth, surface, false))}>
@@ -674,31 +754,26 @@ export function ToothQuickEntry({ title, requiresSurface, area, validTeeth, toot
                     {area === 'quadrant' && <HelpRow keys={<KbdGroup><Kbd>←</Kbd><Kbd>→</Kbd></KbdGroup>}>Move between right and left. The arrows follow the grid while nothing is typed.</HelpRow>}
                   </HelpGroup>
                 )}
-                {!area && <HelpGroup title="Pick teeth">
-                  <HelpRow keys={<KbdGroup><Kbd>1</Kbd><Kbd>4</Kbd></KbdGroup>}>Type a tooth number, or click a tooth. Click a selected tooth to deselect it.</HelpRow>
-                  <HelpRow keys={<KbdGroup><Kbd>S</Kbd><Kbd>R</Kbd></KbdGroup>}>Switch between supernumerary (<Kbd>S</Kbd>) and regular (<Kbd>R</Kbd>) teeth.</HelpRow>
-                  <HelpRow keys={<Kbd>⌫</Kbd>}>Delete the last digit; with nothing typed, deselect the last tooth.</HelpRow>
-                  {allowMore && (
-                    <HelpRow keys={<KbdShiftEnter />}>Keep this tooth and pick another. Shift-, Cmd- or Ctrl-click does the same. The "Adding to" row lists them all.</HelpRow>
-                  )}
-                </HelpGroup>}
-                {requiresSurface && (
-                  <HelpGroup title="Pick surfaces">
-                    <HelpRow keys={<KbdGroup><Kbd>M</Kbd><Kbd>O</Kbd><Kbd>D</Kbd><Kbd>B</Kbd><Kbd>L</Kbd></KbdGroup>}>Type letters, or click the circle, to switch surfaces on and off. <Kbd>I</Kbd> is incisal and <Kbd>P</Kbd> is palatal.</HelpRow>
-                    <HelpRow keys={<span className={styles.HelpLinks}>Quick links</span>}>The links under the circle select a whole combination in one click.</HelpRow>
+                {!area && (
+                  <HelpGroup title="Teeth field">
+                    <HelpRow keys={<KbdGroup><Kbd>shift</Kbd><Kbd>R</Kbd></KbdGroup>}>Regular</HelpRow>
+                    <HelpRow keys={<KbdGroup><Kbd>shift</Kbd><Kbd>S</Kbd></KbdGroup>}>Supernumerary</HelpRow>
+                    {allowMore && <HelpRow keys={<KbdShiftEnter />}>Enter another tooth (in the tooth field)</HelpRow>}
+                  </HelpGroup>
+                )}
+                {!area && requiresSurface && (
+                  <HelpGroup title="Surface field">
+                    <HelpRow keys={<Kbd>1</Kbd>}>Class 1</HelpRow>
+                    <HelpRow keys={<Kbd>5</Kbd>}>Class V</HelpRow>
+                    {allowMore && <HelpRow keys={<KbdShiftEnter />}>Apply to the current tooth only</HelpRow>}
                   </HelpGroup>
                 )}
                 <HelpGroup title="Apply">
-                  {icd && <HelpRow keys={<span className={styles.HelpLinks}>ICD code</span>}>Search and add one or more.{icd.required ? ' This code needs one.' : ''} Backspace removes the last.</HelpRow>}
-                  <HelpRow keys={<KbdEnter />}>{area ? 'Apply to the selected area' : 'Apply to every selected tooth'}, from any field. Anything still required is flagged.</HelpRow>
-                  {allowMore && requiresSurface && (
-                    <HelpRow keys={<KbdShiftEnter />}>Apply to the current tooth only and move on to the next one.</HelpRow>
-                  )}
-                  {allowMore && area && <HelpRow keys={<KbdShiftEnter />}>Apply this area and stay open to add the code to another one.</HelpRow>}
+                  <HelpRow keys={<KbdEnter />}>{area ? 'Apply to the selected area' : 'Apply to every selected tooth'}</HelpRow>
                 </HelpGroup>
                 <HelpGroup title="Anywhere">
-                  <HelpRow keys={<Kbd>Tab</Kbd>}>Move to the next field: {area ? 'area' : 'tooth'}{requiresSurface ? ', surface' : ''}{icd ? ' and ICD' : ''}. <Kbd>shift</Kbd> <Kbd>Tab</Kbd> goes back.</HelpRow>
-                  <HelpRow keys={<Kbd>Esc</Kbd>}>Close without adding anything.</HelpRow>
+                  <HelpRow keys={<Kbd>Tab</Kbd>}>Switch fields</HelpRow>
+                  <HelpRow keys={<Kbd>Esc</Kbd>}>Cancel</HelpRow>
                 </HelpGroup>
               </div>
             </div>
@@ -708,6 +783,71 @@ export function ToothQuickEntry({ title, requiresSurface, area, validTeeth, toot
         </div>
       </div>
     </>
+  );
+}
+
+/** A multi-select code field with search and removable chips (ICD codes, modifiers). Enter with no option highlighted applies, like on the other fields; on a required field (ICD) Enter opens the list first. */
+function ChipsField({ label, required, placeholder, emptyText, options, chips, onChange, invalid, message, onApply, onFocus }: {
+  label: string;
+  required?: boolean;
+  placeholder: string;
+  emptyText: string;
+  options: { code: string; label: string }[];
+  chips: string[];
+  onChange: (chips: string[]) => void;
+  invalid?: boolean;
+  message?: string;
+  onApply: (e: React.KeyboardEvent) => void;
+  onFocus: () => void;
+}) {
+  const id = useId();
+  const [query, setQuery] = useState('');
+  const highlight = useRef<unknown>(undefined);
+  const [open, setOpen] = useState(false);
+  const key = (e: React.KeyboardEvent) => {
+    if (e.key === 'Backspace' && !query) { onChange(chips.slice(0, -1)); return; }
+    // A required field (ICD): Enter opens the list instead of applying. With the list open and nothing highlighted, Enter applies.
+    if (e.key === 'Enter' && required && !open) { e.preventDefault(); setOpen(true); return; }
+    if (e.key !== 'Enter' || highlight.current !== undefined) return;
+    e.preventDefault();
+    onApply(e);
+  };
+  return (
+    <div className={styles.IcdBlock}>
+      <div className={styles.IcdRow}>
+        <label htmlFor={id}><span>{label} {required && <span className={styles.Req}>*</span>}</span><span aria-hidden>:</span></label>
+        <div data-chips-field className={[styles.IcdField, invalid ? styles.IcdFieldInvalid : ''].join(' ')} onFocus={onFocus}>
+          <Combobox
+            multiple
+            open={open}
+            onOpenChange={setOpen}
+            items={options.map(o => o.code)}
+            filter={null}
+            inputValue={query}
+            onItemHighlighted={v => { highlight.current = v; }}
+            onInputValueChange={setQuery}
+            value={chips}
+            onValueChange={v => onChange(v as string[])}
+          >
+            <ComboboxInput id={id} className={styles.IcdGroup} placeholder={chips.length ? '' : placeholder} onKeyDown={key}>
+              {chips.map(c => (
+                <span key={c} className={styles.IcdChip}>
+                  {c}
+                  <button type="button" tabIndex={-1} className={styles.ChipX} aria-label={`Remove ${c}`} onClick={() => onChange(chips.filter(x => x !== c))}>×</button>
+                </span>
+              ))}
+            </ComboboxInput>
+            <ComboboxContent>
+              {options.filter(o => `${o.code} ${o.label}`.toLowerCase().includes(query.trim().toLowerCase())).map(o => (
+                <ComboboxItemMulti key={o.code} value={o.code}>{o.code} - {o.label}</ComboboxItemMulti>
+              ))}
+              <ComboboxEmpty>{emptyText}</ComboboxEmpty>
+            </ComboboxContent>
+          </Combobox>
+        </div>
+      </div>
+      {invalid && message && <div className={styles.TypedErr} role="alert">{message}</div>}
+    </div>
   );
 }
 

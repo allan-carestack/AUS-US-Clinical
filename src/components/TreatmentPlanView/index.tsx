@@ -264,7 +264,6 @@ function PlanHeader({
       </div>
 
       <div className={styles.HeaderRight}>
-        {codes && onAddCode && <PlanCodeAdd codes={codes} onAddCode={onAddCode} onOpenSlideout={onOpenSlideout} />}
         <Button variant="secondary" leftIcon={<RetryIcon />}>Recalculate</Button>
         <Checkbox
           checked={showInsBreakdown}
@@ -272,6 +271,7 @@ function PlanHeader({
         >
           Show Ins. breakdown
         </Checkbox>
+        {codes && onAddCode && <PlanCodeAdd codes={codes} onAddCode={onAddCode} onOpenSlideout={onOpenSlideout} />}
       </div>
 
       <EditPlanDetailsDialog

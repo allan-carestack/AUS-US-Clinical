@@ -2,6 +2,7 @@
 .Tip {
   display: flex;
   align-items: stretch;
+  height: 7.5rem;
   margin-top: calc(var(--spacing-4) * -1); /* cancel the popup's row gap */
   background-color: var(--grey-10);
   border-top: 1px solid var(--outline-default);
@@ -23,40 +24,51 @@
 
 .Title {
   margin: 0;
+  font-size: var(--text-base-size);
+  line-height: var(--text-base-line-height);
+  font-weight: var(--weight-500);
+  color: var(--grey-100);
 }
 
 .Body {
   margin: 0;
-  font-size: 1rem;
-  line-height: 1.4rem;
-  color: var(--grey-60);
+  font-size: var(--text-base-size);
+  line-height: var(--text-base-line-height);
+  font-weight: var(--weight-400);
+  color: var(--grey-80);
 }
 
-/* The clickable preview: a mini +Code split button, a looping cursor and a slideout. */
+/* Demo only: not interactive (pointer-events off), so it can't be mistaken for the control. */
 .Preview {
   position: relative;
   flex: none;
-  width: 12rem;
-  min-height: 8.4rem;
+  width: 13.6rem;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Clips the sliding slideout to the preview. */
+.Clip {
+  position: absolute;
+  inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0;
-  border: 0;
   background-color: var(--hover-default);
   overflow: hidden;
-  cursor: pointer;
-  font: inherit;
-  transition: background-color 120ms ease;
+}
 
-  &:hover {
-    background-color: var(--hover-darker);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--interactive-80);
-    outline-offset: -2px;
-  }
+/* The preview sits above the copy pane: its left edge casts a shadow onto the slideout (not the other way round),
+   so it only shows while the slideout is in. */
+.Shade {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 0.8rem;
+  background: linear-gradient(90deg, rgba(13, 22, 29, 0.14), transparent);
+  opacity: 0;
+  animation: tip-shade 5s infinite;
 }
 
 .MiniBtn {
@@ -88,47 +100,104 @@
   animation: tip-half 5s infinite;
 }
 
-/* Slideout opening inside the preview, over the right edge. */
+/* Primary variant (Tx planner): same colors as the real button. */
+.MiniBtn[data-primary] {
+  border-color: var(--hover-default);
+  background-color: var(--interactive-80);
+  box-shadow: 0 1px 1px 0 rgba(0, 0, 0, 0.12), 0 2px 0 0 rgba(255, 255, 255, 0.1) inset;
+  color: var(--white);
+}
+
+.MiniBtn[data-primary] .Half {
+  border-left-color: var(--hover-default);
+  animation-name: tip-half-primary;
+}
+
+/* The real slideout, abstracted: header, three columns, a grid below. Opens from the left edge, where the real one docks. */
 .MiniSlideout {
   position: absolute;
   top: 0;
-  right: 0;
+  left: 0;
   bottom: 0;
-  width: 6.4rem;
+  width: 9.2rem;
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-6);
-  padding: var(--spacing-8);
   background-color: var(--white);
-  border-left: 1px solid var(--outline-darker);
-  box-shadow: -4px 0 8px rgba(13, 22, 29, 0.12);
-  transform: translateX(100%);
+  border-right: 1px solid var(--outline-darker);
+  transform: translateX(-100%);
   animation: tip-slideout 5s infinite;
 }
 
 .SlideHead {
-  height: 0.8rem;
-  width: 60%;
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 0.9rem;
+  padding: 0 0.4rem;
+  background-color: var(--grey-10);
+  border-bottom: 1px solid var(--outline-default);
+}
+
+.SlideTitle {
+  width: 2.4rem;
+  height: 0.3rem;
+  border-radius: var(--radius-2);
+  background-color: var(--grey-60);
+}
+
+.Cols {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.3rem;
+  padding: 0.4rem;
+}
+
+.Col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.3rem;
+  border: 1px solid var(--outline-darker);
+  border-radius: var(--radius-2);
+}
+
+.ColHead {
+  height: 0.3rem;
+  width: 70%;
   border-radius: var(--radius-2);
   background-color: var(--interactive-80);
   opacity: 0.7;
 }
 
-.SlideLine {
-  height: 0.6rem;
+.ColLine {
+  height: 0.3rem;
   border-radius: var(--radius-2);
   background-color: var(--grey-10);
 }
 
-.SlideLine:last-child {
-  width: 70%;
+.ColLine:last-child {
+  width: 60%;
 }
 
-/* Tip of the arrow rests on the small half of the button (Figma: 89px, 51px). */
+/* Rows and columns drawn with two gradients; the first row reads as the header. */
+.Grid {
+  flex: 1;
+  min-height: 0;
+  margin: 0 0.4rem 0.4rem;
+  border: 1px solid var(--outline-darker);
+  border-radius: var(--radius-2);
+  background:
+    linear-gradient(var(--grey-10), var(--grey-10)) top / 100% 0.7rem no-repeat,
+    linear-gradient(var(--outline-default) 1px, transparent 1px) 0 0.7rem / 100% 0.7rem,
+    linear-gradient(90deg, var(--outline-default) 1px, transparent 1px) 0 0 / 25% 100%;
+}
+
+/* Tip of the arrow rests on the small half of the button (Figma position, shifted for the wider preview). */
 .Cursor {
   position: absolute;
-  left: calc(8.9rem - 0.965rem);
-  top: calc(5.1rem - 0.165rem);
+  left: calc(9.7rem - 0.965rem);
+  top: calc(4.65rem - 0.165rem);
   width: 2.99rem;
   height: 4.19rem;
   pointer-events: none;
@@ -155,14 +224,27 @@
   94%, 100% { background-color: var(--white); }
 }
 
+@keyframes tip-half-primary {
+  0%, 32%  { background-color: var(--interactive-80); }
+  38%, 88% { background-color: var(--interactive-100); }
+  94%, 100% { background-color: var(--interactive-80); }
+}
+
+@keyframes tip-shade {
+  0%, 40%  { opacity: 0; animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1); }
+  54%, 86% { opacity: 1; animation-timing-function: ease-in; }
+  94%, 100% { opacity: 0; }
+}
+
 @keyframes tip-slideout {
-  0%, 40%  { transform: translateX(100%); animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1); }
+  0%, 40%  { transform: translateX(-100%); animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1); }
   54%, 86% { transform: translateX(0); animation-timing-function: ease-in; }
-  94%, 100% { transform: translateX(100%); }
+  94%, 100% { transform: translateX(-100%); }
 }
 
 /* Still frame for reduced motion: cursor on the small half, slideout closed. */
 @media (prefers-reduced-motion: reduce) {
-  .Cursor, .MiniSlideout, .Half { animation: none; }
+  .Cursor, .MiniSlideout, .Half, .Shade { animation: none; }
   .Half { background-color: var(--interactive-10); }
+  .MiniBtn[data-primary] .Half { background-color: var(--interactive-100); }
 }
