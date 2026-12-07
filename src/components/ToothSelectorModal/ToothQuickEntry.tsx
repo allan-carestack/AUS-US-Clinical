@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Button from '../Button';
 import { Kbd, KbdGroup } from '../Kbd';
 import { PopoverHeader, PopoverClose, PopoverTitle } from '../Popover';
@@ -131,7 +132,7 @@ export function ToothQuickEntry({ title: baseTitle, requiresSurface, area, valid
   const [areaQuery, setAreaQuery] = useState('');
   // Class V (cervical) fills only the buccal/facial and lingual surfaces: M, O, D and I are switched off.
   const [classV, setClassV] = useState(false);
-  const helpRef = useRef<HTMLDivElement>(null);
+  const shellRef = useRef<HTMLDivElement>(null);
   const toothRef = useRef<HTMLInputElement>(null);
   const surfaceRef = useRef<HTMLInputElement>(null);
   const toothInputId = useId() + '-tooth';
@@ -392,14 +393,17 @@ export function ToothQuickEntry({ title: baseTitle, requiresSurface, area, valid
   });
 
   /** Help panel: focus moves into it, and back to the frame being filled in when it closes. */
-  const toggleHelp = () => setHelpOpen(o => !o);
-  const helpMounted = useRef(false);
-  useEffect(() => {
-    if (!helpMounted.current) { helpMounted.current = true; return; }
-    // preventScroll: the panel starts 4px low, and a focus() scroll would nudge the popup (and its header) with it.
-    if (helpOpen) helpRef.current?.focus({ preventScroll: true });
-    else (step === 'surface' && requiresSurface ? surfaceRef : toothRef).current?.focus({ preventScroll: true });
-  }, [helpOpen]);
+  const toggleHelp = () => {
+    setHelpOpen(o => !o);
+    // Clicking Help must not take the user out of the field they were typing in.
+    (step === 'surface' && requiresSurface ? surfaceRef : toothRef).current?.focus({ preventScroll: true });
+  };
+  // The help card is a floating note beside the popup (it lives in the popup's positioner, so it follows it), not part of the popup:
+  // it never takes focus or clicks, so the selector stays usable while it is read. It goes on the left, or the right when the left has no room.
+  const [helpHost, setHelpHost] = useState<HTMLElement | null>(null);
+  const [helpOnRight, setHelpOnRight] = useState(false);
+  useLayoutEffect(() => { setHelpHost(shellRef.current?.closest<HTMLElement>('[data-tooth-selector-popup]')?.parentElement ?? null); }, []);
+  useLayoutEffect(() => { if (helpOpen && helpHost) setHelpOnRight(helpHost.getBoundingClientRect().left < 290); }, [helpOpen, helpHost]);
 
   const cell = (id: string, disabled = false) => (
     <button
@@ -424,7 +428,7 @@ export function ToothQuickEntry({ title: baseTitle, requiresSurface, area, valid
     <>
       <PopoverHeader className={styles.DarkHeader}>
         <div className={styles.HeaderLeft}>
-          <PopoverTitle><span key={helpOpen ? 'help' : 'title'} className={styles.TitleSwap}>{helpOpen ? 'How to use the tooth selector' : title}</span></PopoverTitle>
+          <PopoverTitle>{title}</PopoverTitle>
         </div>
         <div className={styles.HeaderActions}>
           <Button
@@ -443,8 +447,8 @@ export function ToothQuickEntry({ title: baseTitle, requiresSurface, area, valid
         </div>
       </PopoverHeader>
 
-      <div className={styles.QuickShell}>
-        <div className={styles.QuickInner} inert={helpOpen}>
+      <div className={styles.QuickShell} ref={shellRef}>
+        <div className={styles.QuickInner}>
           <div className={styles.QuickBody} onKeyDown={e => { cycleFocus(e); enterSubmits(e); }}>
             {alternates && (
               <div className={styles.AltBlock}>
@@ -728,59 +732,43 @@ export function ToothQuickEntry({ title: baseTitle, requiresSurface, area, valid
             </Button>
           </div>
         </div>
-
-        <div
-          ref={helpRef}
-          data-open={helpOpen || undefined}
-          inert={!helpOpen}
-          tabIndex={-1}
-          role="region"
-          aria-label="Shortcuts and tips"
-          className={styles.HelpPanel}
-          onKeyDown={e => {
-            if (e.key !== 'Escape') return;
-            e.stopPropagation(); // closes the help, not the whole popover
-            toggleHelp();
-          }}
-        >
-            <div className={styles.HelpScroll}>
-              <div className={styles.HelpList}>
-                {area && (
-                  <HelpGroup title="Pick an area">
-                    <HelpRow keys={<span className={styles.HelpLinks}>Type</span>}>
-                      {area === 'arch' ? 'Maxillary, mandibular, upper, lower or whole mouth' : 'UR, UL, LR, LL, or words like "upper right"'}. The first match is selected.
-                    </HelpRow>
-                    <HelpRow keys={<KbdGroup><Kbd>↑</Kbd><Kbd>↓</Kbd></KbdGroup>}>{area === 'quadrant' ? 'Move up and down between upper and lower. ' : 'Move between the matches. '}You can also click an area.</HelpRow>
-                    {area === 'quadrant' && <HelpRow keys={<KbdGroup><Kbd>←</Kbd><Kbd>→</Kbd></KbdGroup>}>Move between right and left. The arrows follow the grid while nothing is typed.</HelpRow>}
-                  </HelpGroup>
-                )}
-                {!area && (
-                  <HelpGroup title="Teeth field">
-                    <HelpRow keys={<KbdGroup><Kbd>shift</Kbd><Kbd>R</Kbd></KbdGroup>}>Regular</HelpRow>
-                    <HelpRow keys={<KbdGroup><Kbd>shift</Kbd><Kbd>S</Kbd></KbdGroup>}>Supernumerary</HelpRow>
-                    {allowMore && <HelpRow keys={<KbdShiftEnter />}>Enter another tooth (in the tooth field)</HelpRow>}
-                  </HelpGroup>
-                )}
-                {!area && requiresSurface && (
-                  <HelpGroup title="Surface field">
-                    <HelpRow keys={<Kbd>1</Kbd>}>Class 1</HelpRow>
-                    <HelpRow keys={<Kbd>5</Kbd>}>Class V</HelpRow>
-                    {allowMore && <HelpRow keys={<KbdShiftEnter />}>Apply to the current tooth only</HelpRow>}
-                  </HelpGroup>
-                )}
-                <HelpGroup title="Apply">
-                  <HelpRow keys={<KbdEnter />}>{area ? 'Apply to the selected area' : 'Apply to every selected tooth'}</HelpRow>
-                </HelpGroup>
-                <HelpGroup title="Anywhere">
-                  <HelpRow keys={<Kbd>Tab</Kbd>}>Switch fields</HelpRow>
-                  <HelpRow keys={<Kbd>Esc</Kbd>}>Cancel</HelpRow>
-                </HelpGroup>
-              </div>
-            </div>
-            <div className={styles.HelpFooter}>
-              <Button variant="secondary" onClick={toggleHelp}>Back</Button>
-            </div>
-        </div>
+      {helpOpen && helpHost && createPortal(
+        <div className={styles.HelpCard} data-side={helpOnRight ? 'right' : undefined} role="note" aria-label="Shortcuts and tips">
+          <div className={styles.HelpList}>
+            {area && (
+              <HelpGroup title="Pick an area">
+                <HelpRow keys={<span className={styles.HelpLinks}>Type</span>}>
+                  {area === 'arch' ? 'Maxillary, mandibular, upper, lower or whole mouth' : 'UR, UL, LR, LL, or words like "upper right"'}. The first match is selected.
+                </HelpRow>
+                <HelpRow keys={<KbdGroup><Kbd>↑</Kbd><Kbd>↓</Kbd></KbdGroup>}>{area === 'quadrant' ? 'Move up and down between upper and lower. ' : 'Move between the matches. '}You can also click an area.</HelpRow>
+                {area === 'quadrant' && <HelpRow keys={<KbdGroup><Kbd>←</Kbd><Kbd>→</Kbd></KbdGroup>}>Move between right and left. The arrows follow the grid while nothing is typed.</HelpRow>}
+              </HelpGroup>
+            )}
+            {!area && (
+              <HelpGroup title="Teeth field">
+                <HelpRow keys={<KbdGroup><Kbd>shift</Kbd><Kbd>R</Kbd></KbdGroup>}>Regular</HelpRow>
+                <HelpRow keys={<KbdGroup><Kbd>shift</Kbd><Kbd>S</Kbd></KbdGroup>}>Supernumerary</HelpRow>
+                {allowMore && <HelpRow keys={<KbdShiftEnter />}>Enter another tooth (in the tooth field)</HelpRow>}
+              </HelpGroup>
+            )}
+            {!area && requiresSurface && (
+              <HelpGroup title="Surface field">
+                <HelpRow keys={<Kbd>1</Kbd>}>Class 1</HelpRow>
+                <HelpRow keys={<Kbd>5</Kbd>}>Class V</HelpRow>
+                {allowMore && <HelpRow keys={<KbdShiftEnter />}>Apply to the current tooth only</HelpRow>}
+              </HelpGroup>
+            )}
+            <HelpGroup title="Apply">
+              <HelpRow keys={<KbdEnter />}>{area ? 'Apply to the selected area' : 'Apply to every selected tooth'}</HelpRow>
+            </HelpGroup>
+            <HelpGroup title="Anywhere">
+              <HelpRow keys={<Kbd>Tab</Kbd>}>Switch fields</HelpRow>
+              <HelpRow keys={<Kbd>Esc</Kbd>}>Cancel</HelpRow>
+            </HelpGroup>
+          </div>
+        </div>,
+        helpHost,
+      )}
       </div>
     </>
   );

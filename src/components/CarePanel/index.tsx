@@ -579,7 +579,7 @@ export function CodeSearch({
                   <ScrollAreaThumb />
                 </ScrollAreaScrollbar>
               </ScrollArea>
-              {onOpenSlideout && <SlideoutTip primary={primarySplit} />}
+              {onOpenSlideout && <SlideoutTip primary={primarySplit} typing={!!inputValue} />}
             </BaseCombobox.Popup>
           </BaseCombobox.Positioner>
         </BaseCombobox.Portal>

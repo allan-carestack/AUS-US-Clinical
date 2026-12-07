@@ -869,50 +869,35 @@
   flex-direction: column;
 }
 
-.HelpPanel {
+.HelpCard {
   position: absolute;
-  inset: 0;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
+  top: 0;
+  right: calc(100% + var(--spacing-8));
+  width: 28rem;
+  box-sizing: border-box;
+  padding: var(--spacing-8) var(--spacing-12);
   background: var(--white);
-  outline: none;
-  /* Always mounted so it can fade out too: it crossfades over the tooth selector, rising a few
-     pixels as it comes in. visibility waits for the fade to finish before it hides the panel. */
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(var(--spacing-4));
-  transition:
-    opacity 160ms ease-out,
-    transform 160ms ease-out,
-    visibility 0s linear 160ms;
+  border: 1px solid var(--grey-20);
+  border-radius: var(--radius-8);
+  box-shadow: 0 8px 8px 0 rgb(0 0 0 / 20%), 0 20px 20px -12px rgb(0 0 0 / 20%);
+  /* A note to read, not a control: it never takes clicks or focus away from the selector. */
+  pointer-events: none;
+  --help-shift: var(--spacing-4);
+  animation: helpIn 160ms ease-out;
 
-  &[data-open] {
-    opacity: 1;
-    visibility: visible;
-    transform: none;
-    transition-delay: 0s;
+  &[data-side='right'] {
+    right: auto;
+    left: calc(100% + var(--spacing-8));
+    --help-shift: calc(var(--spacing-4) * -1);
   }
-
-  @media (prefers-reduced-motion: reduce) {
-    transition: none;
-    transform: none;
-  }
-}
-
-/* The title text fades in when it swaps between the code name and the help heading. */
-@keyframes titleSwap {
-  from { opacity: 0; transform: translateY(var(--spacing-2)); }
-}
-
-.TitleSwap {
-  display: inline-block;
-  animation: titleSwap 160ms ease-out;
 
   @media (prefers-reduced-motion: reduce) {
     animation: none;
   }
+}
+
+@keyframes helpIn {
+  from { opacity: 0; transform: translateX(var(--help-shift)); }
 }
 
 .HelpList {
@@ -994,23 +979,6 @@
 .HelpLinks {
   composes: text-base weight-500 from global;
   color: var(--interactive-80);
-}
-
-/* The list scrolls in its own area, so its scrollbar ends where the footer begins. */
-.HelpScroll {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  padding: var(--spacing-8) var(--spacing-12);
-}
-
-.HelpFooter {
-  flex: none;
-  display: flex;
-  justify-content: flex-end;
-  padding: var(--spacing-8) var(--spacing-12);
-  background: var(--white);
-  border-top: 1px solid var(--grey-20);
 }
 
 /* ── Tooth and surface fields (from the AU Chart Revamp design) ── */
