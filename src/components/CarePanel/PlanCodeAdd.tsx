@@ -3,6 +3,7 @@ import Button from '../Button';
 import { Tooltip } from '../Tooltip';
 import { Kbd, KbdGroup } from '../Kbd';
 import { OpenPanelIcon, PlusIcon } from '../Icon';
+import { useSlideoutHint } from './SlideoutTip';
 import { CodeSearch, type CodeInput, type DentalCode } from './index';
 import styles from './PlanCodeAdd.module.css';
 
@@ -22,6 +23,7 @@ export function PlanCodeAdd({ codes, onAddCode, onOpenSlideout }: {
   const [mode, setMode] = useState<'closed' | 'open' | 'closing'>('closed');
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const open = mode === 'open';
+  const slideoutHint = useSlideoutHint();
 
   const openSearch = () => {
     if (timer.current) clearTimeout(timer.current);
@@ -59,7 +61,7 @@ export function PlanCodeAdd({ codes, onAddCode, onOpenSlideout }: {
               <Button variant="primary" leftIcon={<PlusIcon />} tabIndex={open ? -1 : 0} onClick={openSearch}>Code</Button>
             </Tooltip>
             {onOpenSlideout && (
-              <Tooltip content="Open slideout" side="top">
+              <Tooltip {...slideoutHint.tooltip} side="top">
                 <Button
                   variant="primary"
                   iconOnly
@@ -76,7 +78,7 @@ export function PlanCodeAdd({ codes, onAddCode, onOpenSlideout }: {
       <div className={styles.Expanded} aria-hidden={mode === 'closed'} inert={!open || undefined}>
         <div className={styles.Clip}>
           {mode !== 'closed' ? (
-            <CodeSearch codes={codes} active={open} onSelect={onAddCode} onClose={closeSearch} onOpenSlideout={onOpenSlideout} primarySplit />
+            <CodeSearch codes={codes} active={open} onSelect={onAddCode} onClose={closeSearch} onOpenSlideout={onOpenSlideout} onSlideoutHint={slideoutHint.show} primarySplit />
           ) : null}
         </div>
       </div>
