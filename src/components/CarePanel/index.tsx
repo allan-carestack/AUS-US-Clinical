@@ -12,7 +12,7 @@ import scrollAreaStyles from '../ScrollArea/index.module.css';
 import { Popover, PopoverTrigger, PopoverContent } from '../Popover';
 import { ToothSelectorPopover } from '../ToothSelectorModal';
 import { alternatesFor, icdConfigFor, usToothSelectorOn } from './usToothSelector';
-import { SlideoutTip } from './SlideoutTip';
+import { SlideoutTip, useSlideoutHint } from './SlideoutTip';
 import { Tag } from '../Tag';
 import { Tooltip } from '../Tooltip';
 import { Kbd, KbdGroup } from '../Kbd';
@@ -415,6 +415,7 @@ export function CodeSearch({
   onChipPick,
   onClose,
   onOpenSlideout,
+  onSlideoutHint,
   primarySplit,
 }: {
   codes?: DentalCode[];
@@ -430,6 +431,8 @@ export function CodeSearch({
   onClose: () => void;
   /** Set where +Code is a split button: adds the "Looking for the slideout?" tip to the list footer. */
   onOpenSlideout?: () => void;
+  /** The tip's preview was clicked: the search closes, and this points at the slideout half of the split button. */
+  onSlideoutHint?: () => void;
   /** The split button is a primary one (Tx planner): the tip's preview shows it that way. */
   primarySplit?: boolean;
 }) {
@@ -579,7 +582,7 @@ export function CodeSearch({
                   <ScrollAreaThumb />
                 </ScrollAreaScrollbar>
               </ScrollArea>
-              {onOpenSlideout && <SlideoutTip primary={primarySplit} typing={!!inputValue} />}
+              {onOpenSlideout && <SlideoutTip primary={primarySplit} typing={!!inputValue} onTry={() => { onClose(); onSlideoutHint?.(); }} />}
             </BaseCombobox.Popup>
           </BaseCombobox.Positioner>
         </BaseCombobox.Portal>
@@ -689,6 +692,7 @@ export function CarePanel({ armedChipId, codes, onChipSelect, onCodeSelect, uses
   };
 
   const codeSearchMorphOpen = codeSearchMode === 'open';
+  const slideoutHint = useSlideoutHint();
   const codeSearchMounted = codeSearchMode !== 'closed';
 
   const openCodeSearch = () => {
@@ -974,7 +978,7 @@ export function CarePanel({ armedChipId, codes, onChipSelect, onCodeSelect, uses
                           Code
                         </Button>
                       </Tooltip>
-                      <Tooltip content="Open slideout" side="top">
+                      <Tooltip {...slideoutHint.tooltip} side="top">
                         <Button
                           variant="secondary"
                           iconOnly
@@ -1004,6 +1008,7 @@ export function CarePanel({ armedChipId, codes, onChipSelect, onCodeSelect, uses
                         onChipPick={handleSelect}
                         onClose={closeCodeSearch}
                         onOpenSlideout={onOpenSlideout}
+                        onSlideoutHint={slideoutHint.show}
                       />
                     ) : null}
                   </div>
