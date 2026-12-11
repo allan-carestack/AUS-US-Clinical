@@ -464,7 +464,7 @@ export function CodeSearch({
     const handleMouseDown = (e: MouseEvent) => {
       const target = e.target as HTMLElement;
       if (wrapperRef.current?.contains(target)) return;
-      if (target.closest('[role="listbox"], [data-code-input-popup], [data-tooth-selector-popup], [data-slideout-tip]')) return;
+      if (target.closest('[role="listbox"], [data-code-input-popup], [data-tooth-selector-popup], [data-slideout-tip], [data-keep-code-search]')) return;
       onClose();
     };
     document.addEventListener('mousedown', handleMouseDown);
@@ -954,7 +954,7 @@ export function CarePanel({ armedChipId, codes, onChipSelect, onCodeSelect, uses
           {us ? (
             <div className={styles.TxTypeRow}>
               <Label size="xs">Tx Type</Label>
-              <RadioGroup value={usStatus} onValueChange={handleUsStatusChange} style={{ flexDirection: 'row', gap: 'var(--spacing-24)' }}>
+              <RadioGroup value={usStatus} onValueChange={handleUsStatusChange} data-keep-code-search style={{ flexDirection: 'row', gap: 'var(--spacing-24)' }}>
                 <Radio value="planned">Planned</Radio>
                 <Radio value="existing">Existing</Radio>
                 <Radio value="completed">Completed</Radio>
@@ -963,7 +963,7 @@ export function CarePanel({ armedChipId, codes, onChipSelect, onCodeSelect, uses
           ) : tab === 'new' ? (
             <div className={styles.TxTypeRow}>
               <Label size="xs">Tx Type</Label>
-              <RadioGroup value={txType} onValueChange={handleTxTypeChange} style={{ flexDirection: 'row', gap: 'var(--spacing-24)' }}>
+              <RadioGroup value={txType} onValueChange={handleTxTypeChange} data-keep-code-search style={{ flexDirection: 'row', gap: 'var(--spacing-24)' }}>
                 <Radio value="proposed">Proposed</Radio>
                 <Radio value="completed">Completed</Radio>
               </RadioGroup>
