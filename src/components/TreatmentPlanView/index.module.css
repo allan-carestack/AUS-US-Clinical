@@ -906,3 +906,18 @@
 .BelowHeaderScrollbar {
   margin-top: calc(3.2rem + 1px);
 }
+
+/* Simple (template) plans: keep Code, Th/Area, Surface, Provider, Loc., Fee.
+   Hidden: drag, select, date, disc., pat. payable, notes, status. */
+.Root[data-simple] .Grid {
+  --grid-cols: var(--col-code) var(--col-th) var(--col-surface) var(--col-provider) var(--col-loc) var(--col-fee);
+}
+
+.Root[data-simple] :is(.HeaderRow, .Row) > :is(:nth-child(-n + 3), :nth-child(n + 10)),
+.Root[data-simple] .EstimateRow > :nth-child(n + 3) {
+  display: none;
+}
+
+.Root[data-simple] .EstimateSpacer {
+  grid-column: 1 / 6;
+}

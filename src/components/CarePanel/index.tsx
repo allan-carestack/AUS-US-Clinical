@@ -64,8 +64,11 @@ export interface CarePanelProps {
   armedChipId?: string;
   /** Procedure-code catalog for the +Code search. Defaults to the bundled list. */
   codes?: DentalCode[];
-  onChipSelect: (chip: ChipDef, context: CarePanelSelectionContext) => void;
+  /** `input` is set when the chip's tooth/surface came from the popover, so the row needs no further input. */
+  onChipSelect: (chip: ChipDef, context: CarePanelSelectionContext, input?: CodeInput) => void;
   onCodeSelect?: (code: DentalCode, context: CarePanelSelectionContext, input?: CodeInput) => void;
+  /** Olive treatment-plan template chip clicked. */
+  onTreatmentPlanSelect?: (chip: ChipDef) => void;
   /** True when the tooth/surface already picked on the odontogram can fill this code's required fields, so +Code skips its popover. */
   usesArmedSelection?: (code: DentalCode) => boolean;
   /** Teeth armed on the odontogram; +Code's popover opens with them already chosen. */
@@ -348,13 +351,13 @@ function Chip({
 }: {
   chip: ChipDef;
   armed: boolean;
-  onSelect: (chip: ChipDef) => void;
+  onSelect: (chip: ChipDef, anchor: HTMLElement) => void;
   statusPulse?: boolean;
   pulseIndex?: number;
 }) {
-  // Treatment plans and explosion codes are visually part of the palette
-  // but not wired up to any behavior yet — see chip-selection follow-up.
-  const disabled = chip.kind === 'treatment-plan' || chip.kind === 'explosion';
+  // Explosion codes are visually part of the palette but not wired up to any behavior yet.
+  // Treatment-plan chips open their template instead of charting a code.
+  const disabled = chip.kind === 'explosion';
   return (
     <button
       type="button"
@@ -367,7 +370,7 @@ function Chip({
       style={statusPulse ? { animationDelay: `${pulseIndex * 20}ms` } : undefined}
       disabled={disabled}
       aria-pressed={armed}
-      onClick={() => onSelect(chip)}
+      onClick={(e) => onSelect(chip, e.currentTarget)}
     >
       <span className={styles.ChipLabel}>{chip.label}</span>
     </button>
@@ -630,7 +633,7 @@ export function CodeSearch({
   );
 }
 
-export function CarePanel({ armedChipId, codes, onChipSelect, onCodeSelect, usesArmedSelection, armedTeeth, codeShortcut = true, onOpenSlideout }: CarePanelProps) {
+export function CarePanel({ armedChipId, codes, onChipSelect, onCodeSelect, onTreatmentPlanSelect, usesArmedSelection, armedTeeth, codeShortcut = true, onOpenSlideout }: CarePanelProps) {
   const us = useUsToothSelector();
   const [tab, setTab] = useState<CarePanelTab>('new');
   /** Enter direction for ChipGridArea on tab change — null skips (initial mount). */
@@ -800,7 +803,20 @@ export function CarePanel({ armedChipId, codes, onChipSelect, onCodeSelect, uses
 
   const gridChips = chipsForTab(tab);
 
-  const handleSelect = (chip: ChipDef) => onChipSelect(chip, { tab, txType });
+  // A chip that needs a tooth or surface asks for it in the tooth selector popover, anchored to the
+  // chip — unless the odontogram already has teeth picked, which fill it directly.
+  const [chipPending, setChipPending] = useState<{ chip: ChipDef; anchor: HTMLElement } | null>(null);
+  const handleSelect = (chip: ChipDef, anchor: HTMLElement) => {
+    if (chip.kind === 'treatment-plan') {
+      onTreatmentPlanSelect?.(chip);
+      return;
+    }
+    if ((chip.requires === 'tooth' || chip.requires === 'surface') && !armedTeeth?.length) {
+      setChipPending({ chip, anchor });
+      return;
+    }
+    onChipSelect(chip, { tab, txType });
+  };
 
   const handleCodeSelect = (code: DentalCode, input?: CodeInput) => {
     const chip: ChipDef = {
@@ -822,8 +838,25 @@ export function CarePanel({ armedChipId, codes, onChipSelect, onCodeSelect, uses
 
   return (
     <div className={styles.CarePanel}>
+      {chipPending && (
+        <ToothSelectorPopover
+          open
+          onOpenChange={(open) => { if (!open) setChipPending(null); }}
+          anchor={chipPending.anchor}
+          side="overlay"
+          allowMore
+          title={chipPending.chip.label}
+          requiresSurface={chipPending.chip.requires === 'surface'}
+          toothId=""
+          surfaceLetters=""
+          onCommit={(t, sf, more) => {
+            onChipSelect(chipPending.chip, { tab, txType }, { thArea: t, surface: sf });
+            if (!more) setChipPending(null);
+          }}
+        />
+      )}
       <div className={styles.Chrome}>
-        <div className={styles.ContextSection}>
+        <div className={styles.ContextSection} data-care-context>
           <div className={styles.ContextSectionInner}>
             <div className={styles.AppointmentRow}>
               <div className={styles.AppointmentSelect}>

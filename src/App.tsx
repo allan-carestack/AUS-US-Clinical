@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Button from './components/Button';
 import Table, { type Column } from './components/Table';
 import { Tag } from './components/Tag';
@@ -19,17 +19,17 @@ import {
 import { Select, SelectTrigger, SelectContent, SelectItem } from './components/Select';
 import { Tabs, TabsList, TabsTab } from './components/Tabs';
 import { ScrollArea, ScrollAreaViewport, ScrollAreaContent, ScrollAreaScrollbar, ScrollAreaThumb } from './components/ScrollArea';
-import scrollAreaStyles from './components/ScrollArea/index.module.css';
 import { Menu, MenuTrigger, MenuContent, MenuItem } from './components/Menu';
 import { Tooltip } from './components/Tooltip';
 import { TxLogFilters } from './components/TxLogFilters';
-import { Combobox as BaseCombobox } from '@base-ui/react/combobox';
-import { ComboboxInput, ComboboxItem, ComboboxEmpty, Combobox } from './components/Combobox';
+import { CodeChangeCombobox } from './components/CodeChangeCombobox';
 import { DENTAL_CODES } from './components/CarePanel/dentalCodes';
 import { TreatmentPlanView } from './components/TreatmentPlanView';
 import { PlannerSidebar, type SidebarPhaseStatus } from './components/PlannerSidebar';
 import { UsToothSelectorToggle } from './components/CarePanel/UsToothSelectorToggle';
+import { PlanTemplateSlideout } from './components/PlanTemplateSlideout';
 import { AddTreatmentSlideout, type TreatmentRow } from './components/AddTreatmentSlideout';
+import { PLAN_TEMPLATES, formatFee, type PlanTemplateCode } from './components/CarePanel/planTemplates';
 import {
   cloneTreatmentPlanMock,
   firstPhaseId,
@@ -55,7 +55,7 @@ import {
 import txStyles from './styles/txHeader.module.css';
 import appStyles from './styles/app.module.css';
 
-type TxPlanTab = { id: string; label: string; createdAt: string };
+type TxPlanTab = { id: string; label: string; createdAt: string; /** Set when the tab was created from a care-panel treatment-plan template. */ templateId?: string; /** Set once the slideout's codes were added: the table leaves its intermediate (simple) state. */ templateAdded?: boolean };
 
 const todayLabel = () => new Date().toLocaleDateString('en-AU', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
@@ -299,97 +299,6 @@ const INITIAL_CHART_ROWS: ChartEntry[] = [
   { id: '10', date: '12/09/2025', descriptionText: '586 | ADAS: Adarsh Ash | <Type of exam> Reviewed medical and dental history: - <Reviewed Medical History> . <Blood Pressure>  Stated chief complaint…', logKind: 'note', thArea: '', surface: '', provider: '', location: '', txPlan: '', phase: '', fees: '', discount: '', patPayable: '', status: <Tag variant="outline" color="grey">To start</Tag>, rowAction: '', userName: 'Mr. Adarsh Kl...' },
   { id: '11', date: '12/09/2025', descriptionText: '586 - Crown - metallic - with tooth preparati...', codeId: '615', logKind: 'completed', thArea: '--', surface: '--', provider: codeLink('ACHU'), location: codeLink('MEL'), txPlan: '--', phase: '--', fees: '$40.00', discount: '$0.00', patPayable: '$40.00', status: <Tag variant="fill" color="green">Completed</Tag>, rowAction: <Button variant="ghost" iconOnly leftIcon={<MemoIcon />} aria-label="View notes" style={{ color: 'var(--interactive-80)' }} />, userName: 'Mr. John Doe' },
 ];
-
-function HighlightMatch({ text, query }: { text: string; query: string }) {
-  if (!query) return <>{text}</>;
-  const idx = text.toLowerCase().indexOf(query.toLowerCase());
-  if (idx === -1) return <>{text}</>;
-  return (
-    <>
-      {text.slice(0, idx)}
-      <strong>{text.slice(idx, idx + query.length)}</strong>
-      {text.slice(idx + query.length)}
-    </>
-  );
-}
-
-function CodeChangeCombobox({ currentCodeId, codes = DENTAL_CODES, onSelect, onClose }: {
-  currentCodeId?: string;
-  codes?: DentalCode[];
-  onSelect: (code: DentalCode) => void;
-  onClose: () => void;
-}) {
-  const [inputValue, setInputValue] = useState('');
-
-  const sortedCodes = useMemo(() => {
-    if (!currentCodeId) return codes;
-    const current = codes.find(c => c.code === currentCodeId);
-    if (!current) return codes;
-    return [current, ...codes.filter(c => c.code !== currentCodeId)];
-  }, [currentCodeId, codes]);
-
-  const filtered = useMemo(() => {
-    if (!inputValue) return sortedCodes;
-    const q = inputValue.toLowerCase();
-    return sortedCodes.filter(c =>
-      c.code.includes(q) || c.description.toLowerCase().includes(q)
-    );
-  }, [inputValue, sortedCodes]);
-
-  const codeLabels = useMemo(
-    () => sortedCodes.map(c => `${c.code} - ${c.description}`),
-    [sortedCodes],
-  );
-
-  return (
-    <Combobox
-      open
-      onOpenChange={open => { if (!open) onClose(); }}
-      inputValue={inputValue}
-      onInputValueChange={setInputValue}
-      items={codeLabels}
-      filter={null}
-      onValueChange={(val) => {
-        if (typeof val !== 'string') return;
-        const code = codes.find(c => `${c.code} - ${c.description}` === val);
-        if (code) onSelect(code);
-      }}
-    >
-      <ComboboxInput
-        placeholder="Search by code"
-        aria-label="Change dental code"
-        className={appStyles.CodeChangeInput}
-        autoFocus
-      />
-      <BaseCombobox.Portal>
-        <BaseCombobox.Positioner sideOffset={4} className={appStyles.CodeChangePositioner}>
-          <BaseCombobox.Popup className={appStyles.CodeChangePopup}>
-            <ScrollArea className={appStyles.CodeChangeScroll}>
-              <ScrollAreaViewport>
-                <ScrollAreaContent className={scrollAreaStyles.BoundedContent}>
-                  <BaseCombobox.List className={appStyles.CodeChangeList}>
-                    {filtered.map(code => {
-                      const label = `${code.code} - ${code.description}`;
-                      return (
-                        <ComboboxItem key={code.code} value={label} current={code.code === currentCodeId}>
-                          <HighlightMatch text={label} query={inputValue} />
-                        </ComboboxItem>
-                      );
-                    })}
-                    <ComboboxEmpty>No matching codes</ComboboxEmpty>
-                  </BaseCombobox.List>
-                </ScrollAreaContent>
-              </ScrollAreaViewport>
-              <ScrollAreaScrollbar>
-                <ScrollAreaThumb />
-              </ScrollAreaScrollbar>
-            </ScrollArea>
-          </BaseCombobox.Popup>
-        </BaseCombobox.Positioner>
-      </BaseCombobox.Portal>
-    </Combobox>
-  );
-}
 
 // ── Tx Plan header ──
 const RIGHT_TAB_IDS = new Set(['aeka', 'other', 'bpe']);
@@ -1013,6 +922,122 @@ export default function App() {
     setActiveTab(id);
   };
 
+  // Care-panel treatment-plan chip: open its template in the slideout and give it a tab whose
+  // table starts as the template's empty phases. Clicking the same chip again reuses its tab.
+  const [openTemplateId, setOpenTemplateId] = useState<string | null>(null);
+  const openPlanTemplate = (chip: ChipDef) => {
+    const template = PLAN_TEMPLATES[chip.id];
+    if (!template) return;
+    setOpenTemplateId(template.id);
+    setFocusedPhaseId(null);
+    const existing = txTabs.find(t => t.templateId === template.id);
+    if (existing) { setActiveTab(existing.id); return; }
+    const n = ++planCounterRef.current;
+    const id = `tx-plan-${n}`;
+    const phases: PlanPhase[] = template.phases.map((_, i) => ({
+      id: `phase-${i + 1}`, name: `Phase ${i + 1}`, showNewCodesHint: i === 0, procedures: [],
+    }));
+    const plan: TreatmentPlanMock = {
+      status: 'Planned', linkedConditions: 0, phasesCompleted: 0, phasesTotal: phases.length, phases,
+      totals: { planEstimate: '$0.00', discount: '$0.00', patientPayable: '$0.00' },
+    };
+    setPlansById((prev) => ({ ...prev, [id]: plan }));
+    setTargetPhaseByPlan((prev) => ({ ...prev, [id]: firstPhaseId(plan) }));
+    setTxTabs(prev => [...prev, { id, label: template.title, createdAt: todayLabel(), templateId: template.id }]);
+    setActiveTab(id);
+  };
+
+  // Slideout "Add to plan": the ticked codes land in their phases. Tooth/surface codes take the
+  // teeth armed on the odontogram (one row per tooth), area codes one row per arch/quadrant. The
+  // slideout won't add until teeth are armed, so the pending-row branch is only a fallback.
+  const addTemplateCodes = (templateId: string, items: { phaseIndex: number; code: PlanTemplateCode }[]) => {
+    const tab = txTabs.find(t => t.templateId === templateId);
+    const plan = tab && plansById[tab.id];
+    if (!tab || !plan || !items.length) return;
+    const armed = pendingSelection?.source === 'tooth' ? pendingSelection.selections : [];
+    const rows: { phaseId: string; procedure: PlanProcedure }[] = [];
+    const pendingIds: string[] = [];
+    const parse = (fee: number) => ({ fee: formatFee(fee), patPayable: formatFee(fee / 2) });
+    items.forEach(({ phaseIndex, code }) => {
+      const dc = dentalCodes.find(c => c.code === code.code) ?? DENTAL_CODES.find(c => c.code === code.code);
+      if (!dc) return;
+      const chip: ChipDef = { id: `code-${dc.code}`, label: `${dc.code} - ${dc.description}`, kind: 'procedure', requires: dc.requires };
+      const phaseId = (plan.phases[phaseIndex] ?? plan.phases[plan.phases.length - 1]).id;
+      const nextId = () => `entry-${++entryCounterRef.current}`;
+      if (dc.requires === 'none') {
+        const id = nextId();
+        rows.push({ phaseId, procedure: { ...chipToPlanProcedure(id, chip), ...parse(code.fee) } });
+        persistProcedure(dc.code, '', '', 'proposed');
+      } else if (armed.length && dc.requires === 'area') {
+        // One row per distinct arch / quadrant the armed teeth sit in.
+        areaIdsForTeeth(armed.map(sel => sel.meta.id), dc.area ?? 'quadrant').forEach((thArea) => {
+          const id = nextId();
+          rows.push({ phaseId, procedure: { ...chipToPlanProcedure(id, chip), thArea, ...parse(code.fee) } });
+          applyAreaMark(chip, thArea);
+          persistProcedure(dc.code, thArea, '', 'proposed');
+        });
+      } else if (armed.length) {
+        armed.forEach((sel) => {
+          const id = nextId();
+          // A whole tooth carries all five surfaces.
+          const whole = dc.requires === 'surface' && !sel.surface;
+          const surface = dc.requires === 'surface' ? (sel.surface ?? SURFACE_CODE_TO_NAME.B) : undefined;
+          const procedure = { ...chipToPlanProcedure(id, chip, sel.meta, surface), ...(surface && { surface: whole ? 'BMODL' : SURFACE_LABEL[surface] }), ...parse(code.fee) };
+          rows.push({ phaseId, procedure });
+          applyToothMark(chip, sel.meta.id, surface);
+          persistProcedure(dc.code, sel.meta.id, procedure.surface === '--' ? '' : procedure.surface, 'proposed');
+        });
+      } else {
+        const id = nextId();
+        rows.push({ phaseId, procedure: { ...chipToPlanProcedure(id, chip, undefined, undefined, true), ...parse(code.fee) } });
+        pendingIds.push(id);
+      }
+    });
+    if (!rows.length) return;
+    if (armed.length) setPendingSelection(null);
+    setPendingProcedureIds((prev) => new Set([...prev, ...pendingIds]));
+    setPlanHistoryProcedureIds((prev) => [...rows.map(r => r.procedure.id).reverse(), ...prev]);
+    setPlansById((prev) => {
+      const cur = prev[tab.id];
+      const phases = cur.phases.map((ph) => {
+        const added = rows.filter(r => r.phaseId === ph.id).map(r => r.procedure);
+        if (!added.length) return ph;
+        const procedures = [...ph.procedures, ...added];
+        const fee = procedures.reduce((sum, p) => sum + (Number(p.fee.replace(/[^0-9.]/g, '')) || 0), 0);
+        return { ...ph, procedures, estimate: { fee: formatFee(fee), discount: '$0.00', patPayable: formatFee(fee / 2) } };
+      });
+      const total = phases.reduce((sum, ph) => sum + ph.procedures.reduce((s2, p) => s2 + (Number(p.fee.replace(/[^0-9.]/g, '')) || 0), 0), 0);
+      return { ...prev, [tab.id]: { ...cur, phases, totals: { planEstimate: formatFee(total), discount: '$0.00', patientPayable: formatFee(total / 2) } } };
+    });
+    setTxTabs(prev => prev.map(t => (t.id === tab.id ? { ...t, templateAdded: true } : t)));
+    setOpenTemplateId(null);
+    setActiveTab(tab.id);
+    rows.forEach(r => flashRow(r.procedure.id));
+  };
+
+  const addPhaseAtEnd = (planId: string) => {
+    const plan = plansById[planId];
+    const nextNum = plan.phases.reduce((max, ph) => Math.max(max, Number(ph.id.replace(/\D/g, '')) || 0), 0) + 1;
+    addPhase(planId, plan.phases[plan.phases.length - 1]?.id ?? null, { id: `phase-${nextNum}`, name: `Phase ${plan.phases.length + 1}`, procedures: [] });
+  };
+
+  // The slideout sits under the care panel's DOS/location/provider selectors; everything below the
+  // top band narrows by its width so the plan table is never covered.
+  const [addTreatmentOpen, setAddTreatmentOpen] = useState(false);
+  const slideoutOpen = workspaceTab === 'chart' && !!openTemplateId && !headerCollapsed;
+  const addSlideoutOpen = addTreatmentOpen;
+  const [slideoutTop, setSlideoutTop] = useState(0);
+  useLayoutEffect(() => {
+    if (!slideoutOpen) return;
+    const measure = () => {
+      const el = document.querySelector('[data-care-context]');
+      if (el) setSlideoutTop(el.getBoundingClientRect().bottom);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [slideoutOpen]);
+
   const updatePlanProcedure = (planId: string, procedureId: string, patch: Partial<PlanProcedure>) => {
     setPlansById((prev) => {
       const plan = prev[planId];
@@ -1247,7 +1272,12 @@ export default function App() {
   // Chip-first: same as +Code — insert a row immediately. Tooth/surface codes
   // land as pending rows (keyboard or odontogram completes them). Tooth-first
   // multi-select still applies one completed row per armed selection.
-  const handleChipSelect = (chip: ChipDef, context: CarePanelSelectionContext) => {
+  const handleChipSelect = (chip: ChipDef, context: CarePanelSelectionContext, input?: CodeInput) => {
+    // Tooth/surface collected in the chip's popover: add a finished row.
+    if (input) {
+      addCompletedCodeRow(chip, context, input);
+      return;
+    }
     if (pendingSelection?.source === 'tooth') {
       pendingSelection.selections.forEach(sel =>
         applyEntry(chip, context, sel.meta, chip.requires === 'surface' ? sel.surface : undefined)
@@ -1350,8 +1380,7 @@ export default function App() {
     pendingSelection?.source === 'tooth'
     && (code.requires === 'tooth' || code.requires === 'surface' || code.requires === 'area');
 
-  // Add Treatment slideout: opened from the +Code split button; "Add to Treatment" lands every completed table row on the chart grid.
-  const [addTreatmentOpen, setAddTreatmentOpen] = useState(false);
+  // Add Treatment slideout "Add to Treatment": every completed table row lands on the chart grid.
   const addTreatmentRows = (rows: TreatmentRow[], context: CarePanelSelectionContext) => {
     rows.forEach(({ chip, thArea, surface }) =>
       chip.requires === 'none' ? applyEntry(chip, context) : addCompletedCodeRow(chip, context, { thArea, surface }));
@@ -2034,6 +2063,7 @@ export default function App() {
       plan={activePlanData}
       planLabel={activePlan.label}
       compact={compact}
+      simple={!!activePlan.templateId && !activePlan.templateAdded}
       onPlanLabelChange={(label) => {
         setTxTabs((prev) =>
           prev.map((tab) => (tab.id === activePlan.id ? { ...tab, label } : tab)),
@@ -2048,7 +2078,7 @@ export default function App() {
       onAddPhase={(afterPhaseId, phase) => addPhase(activePlan.id, afterPhaseId, phase)}
       codes={compact ? dentalCodes : undefined}
       onAddCode={compact ? (code, input) => handleCodeSearchSelect(code, { tab: 'new', txType: 'proposed' }, input) : undefined}
-      onOpenSlideout={compact ? () => setAddTreatmentOpen(true) : undefined}
+      onOpenSlideout={compact ? () => { setOpenTemplateId(null); setAddTreatmentOpen(true); } : undefined}
       onSelectTargetPhase={(phaseId) => {
         setTargetPhaseByPlan((prev) => ({ ...prev, [activePlan.id]: phaseId }));
       }}
@@ -2150,13 +2180,14 @@ export default function App() {
           aria-hidden={workspaceTab === 'planner'}
           inert={workspaceTab === 'planner'}
         >
-          <CarePanel codes={dentalCodes} onChipSelect={handleChipSelect} onCodeSelect={handleCodeSearchSelect} usesArmedSelection={codeUsesArmedSelection} armedTeeth={pendingSelection?.selections.map(sel => sel.meta.id)} codeShortcut={workspaceTab === 'chart'} onOpenSlideout={() => setAddTreatmentOpen(true)} />
+          <CarePanel codes={dentalCodes} onChipSelect={handleChipSelect} onCodeSelect={handleCodeSearchSelect} onTreatmentPlanSelect={openPlanTemplate} usesArmedSelection={codeUsesArmedSelection} armedTeeth={pendingSelection?.selections.map(sel => sel.meta.id)} codeShortcut={workspaceTab === 'chart'} onOpenSlideout={() => { setOpenTemplateId(null); setAddTreatmentOpen(true); }} />
         </div>
       </div>
 
       <UsToothSelectorToggle />
 
-      <AddTreatmentSlideout open={addTreatmentOpen} codes={dentalCodes} onAdd={addTreatmentRows} onClose={() => setAddTreatmentOpen(false)} />
+      <AddTreatmentSlideout open={addSlideoutOpen} codes={dentalCodes} onAdd={addTreatmentRows} onClose={() => setAddTreatmentOpen(false)} />
+      <PlanTemplateSlideout top={slideoutTop} hasToothSelection={pendingSelection?.source === 'tooth' && pendingSelection.selections.length > 0} template={slideoutOpen && openTemplateId ? PLAN_TEMPLATES[openTemplateId] : null} onAdd={(items) => addTemplateCodes(openTemplateId!, items)} onClose={() => setOpenTemplateId(null)} />
 
       {toothSelectorRequest && (() => {
         const draftRow = findChartEntry(toothSelectorRequest.rowId);
@@ -2178,7 +2209,7 @@ export default function App() {
       })()}
 
       {workspaceTab === 'chart' ? (
-      <>
+      <div className={[appStyles.BelowBand, slideoutOpen ? appStyles.isSlideoutOpen : ''].filter(Boolean).join(' ')}>
 
       <div style={{ flexShrink: 0 }}>
         <TxPlanHeader
@@ -2239,7 +2270,7 @@ export default function App() {
           </div>
         )}
       </div>
-      </>
+      </div>
       ) : (
         <div className={appStyles.PlannerWorkspace}>
           <aside className={appStyles.PlannerSidebar} aria-label="Treatment planner sidebar">
@@ -2261,11 +2292,7 @@ export default function App() {
                 setTargetPhaseByPlan((prev) => ({ ...prev, [planId]: phaseId }));
               }}
               onAddPlan={addTxPlan}
-              onAddPhase={(planId) => {
-                const plan = plansById[planId];
-                const nextNum = plan.phases.reduce((max, ph) => Math.max(max, Number(ph.id.replace(/\D/g, '')) || 0), 0) + 1;
-                addPhase(planId, plan.phases[plan.phases.length - 1]?.id ?? null, { id: `phase-${nextNum}`, name: `Phase ${plan.phases.length + 1}`, procedures: [] });
-              }}
+              onAddPhase={addPhaseAtEnd}
               onMovePhase={movePhase}
               onMovePlan={movePlanTab}
               onDropProcedures={(planId, phaseId, ids) => moveProceduresToPhase(activeTab, ids, planId, phaseId)}
