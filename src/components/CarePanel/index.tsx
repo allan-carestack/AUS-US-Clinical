@@ -11,7 +11,7 @@ import { ScrollArea, ScrollAreaViewport, ScrollAreaContent, ScrollAreaScrollbar,
 import scrollAreaStyles from '../ScrollArea/index.module.css';
 import { Popover, PopoverTrigger, PopoverContent } from '../Popover';
 import { ToothSelectorPopover } from '../ToothSelectorModal';
-import { alternatesFor, icdConfigFor, usToothSelectorOn } from './usToothSelector';
+import { alternatesFor, icdConfigFor, usToothSelectorOn, useUsToothSelector } from './usToothSelector';
 import { SlideoutTip, useSlideoutHint } from './SlideoutTip';
 import { Tag } from '../Tag';
 import { Tooltip } from '../Tooltip';
@@ -45,6 +45,10 @@ const TX_TYPE_LABELS: Record<TxType, string> = {
   proposed: 'Proposed',
   completed: 'Completed',
 };
+
+/** US care panel: one Tx Type row replaces the New Treatment / Existing tabs. */
+type UsStatus = 'planned' | 'existing' | 'completed';
+const US_STATUS_LABELS: Record<UsStatus, string> = { planned: 'Planned', existing: 'Existing', completed: 'Completed' };
 
 /** How long the change notice stays readable before fading out. */
 const CHANGE_NOTICE_MS = 800;
@@ -627,6 +631,7 @@ export function CodeSearch({
 }
 
 export function CarePanel({ armedChipId, codes, onChipSelect, onCodeSelect, usesArmedSelection, armedTeeth, codeShortcut = true, onOpenSlideout }: CarePanelProps) {
+  const us = useUsToothSelector();
   const [tab, setTab] = useState<CarePanelTab>('new');
   /** Enter direction for ChipGridArea on tab change — null skips (initial mount). */
   const [gridSlide, setGridSlide] = useState<'fromLeft' | 'fromRight' | null>(null);
@@ -752,6 +757,47 @@ export function CarePanel({ armedChipId, codes, onChipSelect, onCodeSelect, uses
     });
   };
 
+  // US: Planned / Existing / Completed map onto the same tab + Tx Type state the UK panel uses.
+  const usStatus: UsStatus = tab === 'existing' ? 'existing' : txType === 'completed' ? 'completed' : 'planned';
+  const handleUsStatusChange = (value: unknown) => {
+    const next = value as UsStatus;
+    if (next === usStatus) return;
+    const nextTab: CarePanelTab = next === 'existing' ? 'existing' : 'new';
+    if (nextTab !== tab) handleTabChange(nextTab);
+    if (next !== 'existing') {
+      const nextTx: TxType = next === 'completed' ? 'completed' : 'proposed';
+      if (nextTab !== tab) setTxType(nextTx);
+      else handleTxTypeChange(nextTx);
+    }
+    showChangeNotice(`Switched to ${US_STATUS_LABELS[next]} status`);
+  };
+
+  // +Code split button. US: primary, up in the tab row beside Note; the search still opens in the row below.
+  const codeSplit = (
+    <div className={styles.SplitButton}>
+      <Tooltip content={<span className={styles.ShortcutTip}>Quick add <KbdGroup><Kbd inverse>shift</Kbd><Kbd inverse>N</Kbd></KbdGroup></span>} side="top">
+        <Button
+          variant={us ? 'primary' : 'secondary'}
+          leftIcon={<PlusIcon />}
+          tabIndex={codeSearchMorphOpen ? -1 : 0}
+          onClick={openCodeSearch}
+        >
+          Code
+        </Button>
+      </Tooltip>
+      <Tooltip {...slideoutHint.tooltip} side="top">
+        <Button
+          variant={us ? 'primary' : 'secondary'}
+          iconOnly
+          aria-label="Open slideout"
+          leftIcon={<OpenPanelIcon />}
+          tabIndex={codeSearchMorphOpen ? -1 : 0}
+          onClick={onOpenSlideout}
+        />
+      </Tooltip>
+    </div>
+  );
+
   const gridChips = chipsForTab(tab);
 
   const handleSelect = (chip: ChipDef) => onChipSelect(chip, { tab, txType });
@@ -870,17 +916,24 @@ export function CarePanel({ armedChipId, codes, onChipSelect, onCodeSelect, uses
         <div className={styles.TabRow}>
           <Tabs
             variant="tertiary"
-            value={tab}
-            onValueChange={handleTabChange}
+            value={us ? 'panel' : tab}
+            onValueChange={us ? () => {} : handleTabChange}
             className={styles.TabRoot}
           >
             <TabsList className={styles.TabList}>
-              <TabsTab value="new">New Treatment</TabsTab>
-              <TabsTab value="existing">Existing</TabsTab>
+              {us ? (
+                <TabsTab value="panel">Care Panel</TabsTab>
+              ) : (
+                <>
+                  <TabsTab value="new">New Treatment</TabsTab>
+                  <TabsTab value="existing">Existing</TabsTab>
+                </>
+              )}
             </TabsList>
           </Tabs>
           <div className={styles.TabActions}>
-            <Button variant="secondary" leftIcon={<PlusIcon />}>
+            {us && codeSplit}
+            <Button variant={us ? 'primary' : 'secondary'} leftIcon={<PlusIcon />}>
               Note
             </Button>
             <button type="button" className={styles.AiScribe} aria-label="AI Scribe">
@@ -898,7 +951,16 @@ export function CarePanel({ armedChipId, codes, onChipSelect, onCodeSelect, uses
         </div>
 
         <div className={styles.Controls}>
-          {tab === 'new' ? (
+          {us ? (
+            <div className={styles.TxTypeRow}>
+              <Label size="xs">Tx Type</Label>
+              <RadioGroup value={usStatus} onValueChange={handleUsStatusChange} style={{ flexDirection: 'row', gap: 'var(--spacing-24)' }}>
+                <Radio value="planned">Planned</Radio>
+                <Radio value="existing">Existing</Radio>
+                <Radio value="completed">Completed</Radio>
+              </RadioGroup>
+            </div>
+          ) : tab === 'new' ? (
             <div className={styles.TxTypeRow}>
               <Label size="xs">Tx Type</Label>
               <RadioGroup value={txType} onValueChange={handleTxTypeChange} style={{ flexDirection: 'row', gap: 'var(--spacing-24)' }}>
@@ -965,32 +1027,11 @@ export function CarePanel({ armedChipId, codes, onChipSelect, onCodeSelect, uses
                   codeSearchMorphOpen ? styles.CodeMorphOpen : '',
                 ].join(' ')}
               >
-                <div className={styles.CodeMorphCollapsed} aria-hidden={codeSearchMorphOpen}>
-                  <div className={styles.PaneClip}>
-                    <div className={styles.SplitButton}>
-                      <Tooltip content={<span className={styles.ShortcutTip}>Quick add <KbdGroup><Kbd inverse>shift</Kbd><Kbd inverse>N</Kbd></KbdGroup></span>} side="top">
-                        <Button
-                          variant="secondary"
-                          leftIcon={<PlusIcon />}
-                          tabIndex={codeSearchMorphOpen ? -1 : 0}
-                          onClick={openCodeSearch}
-                        >
-                          Code
-                        </Button>
-                      </Tooltip>
-                      <Tooltip {...slideoutHint.tooltip} side="top">
-                        <Button
-                          variant="secondary"
-                          iconOnly
-                          aria-label="Open slideout"
-                          leftIcon={<OpenPanelIcon />}
-                          tabIndex={codeSearchMorphOpen ? -1 : 0}
-                          onClick={onOpenSlideout}
-                        />
-                      </Tooltip>
-                    </div>
+                {!us && (
+                  <div className={styles.CodeMorphCollapsed} aria-hidden={codeSearchMorphOpen}>
+                    <div className={styles.PaneClip}>{codeSplit}</div>
                   </div>
-                </div>
+                )}
                 <div
                   className={styles.CodeMorphExpanded}
                   aria-hidden={!codeSearchMounted}
@@ -1009,6 +1050,7 @@ export function CarePanel({ armedChipId, codes, onChipSelect, onCodeSelect, uses
                         onClose={closeCodeSearch}
                         onOpenSlideout={onOpenSlideout}
                         onSlideoutHint={slideoutHint.show}
+                        primarySplit={us}
                       />
                     ) : null}
                   </div>
