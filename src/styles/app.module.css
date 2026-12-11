@@ -87,6 +87,21 @@
   transform: translateX(100%);
 }
 
+.BelowBand {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+  transition: padding-right 400ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* Width of the care panel / plan-template slideout. */
+.BelowBand.isSlideoutOpen {
+  padding-right: 47.2rem;
+}
+
 .PlannerWorkspace {
   display: flex;
   flex: 1 1 auto;

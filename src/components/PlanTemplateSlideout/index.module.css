@@ -1,0 +1,239 @@
+/* Same width as the CarePanel (--care-panel-width lives on .WorkspaceTopBand, outside this fixed layer); keep in sync with .BelowBand.isSlideoutOpen. */
+.Slideout {
+  position: fixed;
+  inset: 0 0 0 auto; /* top is set inline: just under the care panel's DOS/location/provider row */
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  width: 47.2rem;
+  max-width: 100vw;
+  background: var(--white);
+  border-left: 1px solid var(--grey-20);
+  transform: translateX(100%);
+  visibility: hidden;
+  transition: transform 400ms cubic-bezier(0.23, 1, 0.32, 1), visibility 0s linear 400ms;
+
+  &[data-open] {
+    transform: translateX(0);
+    visibility: visible;
+    transition-delay: 0s;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    & { transition-duration: 0.01ms !important; }
+  }
+}
+
+.Header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-12);
+  padding: var(--spacing-8) var(--spacing-8) var(--spacing-8) var(--spacing-12);
+  background: linear-gradient(to right, var(--grey-80), var(--grey-60));
+}
+
+.Title {
+  composes: text-lg weight-600 from global;
+  margin: 0;
+  color: var(--white);
+}
+
+.Body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--spacing-12) 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-16);
+}
+
+/* Phase = header ("Phase 1" + "+ Code") over its code rows; also the drop target for dragged codes. */
+.Phase {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-4);
+  border-radius: var(--radius-4);
+
+  &[data-drop] { background: var(--interactive-5); outline: 1px dashed var(--interactive-60); outline-offset: -1px; }
+}
+
+.PhaseHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-12); /* same rhythm as a code row, so the checkbox and title line up with the codes below */
+  padding: var(--spacing-4) var(--spacing-12);
+}
+
+.PhaseTitle {
+  composes: text-base weight-700 from global;
+  flex: 1;
+  margin: 0;
+  color: var(--grey-60);
+}
+
+/* "+ Code" only shows while the pointer (or focus) is anywhere inside its phase, or its picker is open. */
+.AddCode {
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+
+  .Phase:hover &,
+  .Phase:focus-within &,
+  .Phase[data-picking] & { opacity: 1; }
+}
+
+.Codes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.Code {
+  composes: text-base weight-400 from global;
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-12);
+  /* Left edge = phase checkbox + gap, so a code's checkbox sits under the "Phase N" title. */
+  padding: var(--spacing-8) var(--spacing-12) var(--spacing-8) calc(var(--spacing-12) * 2 + 1.6rem);
+  color: var(--grey-100);
+  background: var(--white);
+  transition: background-color 120ms ease-out;
+
+  &:hover:not([data-dragging]) { background: var(--grey-10); }
+  &[data-dragging] { opacity: 0.4; }
+  &[data-drop-before]::before {
+    content: '';
+    position: absolute;
+    inset: -1px var(--spacing-12) auto;
+    height: 2px;
+    background: var(--interactive-80);
+    border-radius: 1px;
+  }
+}
+
+.CheckSpacer {
+  flex-shrink: 0;
+  width: 1.6rem;
+  height: 1.6rem;
+}
+
+.CodeText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-4);
+}
+
+/* The code tag + description read as one link: the description underlines and turns link-coloured on hover. */
+.CodeLine {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-4);
+  height: 1.6rem;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover .CodeDesc,
+  &:focus-visible .CodeDesc {
+    color: var(--interactive-100);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
+
+.CodeTag {
+  composes: text-base weight-700 from global;
+  flex-shrink: 0;
+  padding: 0 var(--spacing-4);
+  color: var(--grey-100);
+  background: rgb(13 22 29 / 12%);
+  border: 1px solid rgb(53 71 86 / 20%);
+  border-radius: var(--radius-4);
+}
+
+.CodeDesc {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.Hint {
+  composes: text-sm weight-400 from global;
+  color: var(--orange-80);
+
+  /* Codes that need no tooth, surface or area. */
+  &[data-ready] { color: var(--blue-80); }
+}
+
+/* Trash only shows while hovering (or focusing within) that particular code. */
+.Delete {
+  flex-shrink: 0;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-4);
+  background: transparent;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease-out, background-color 120ms ease-out;
+
+  .Code:hover &,
+  .Code:focus-within & { opacity: 1; }
+  &:hover { background: var(--red-5); }
+  & img { display: block; width: 1.2rem; height: 1.2rem; }
+}
+
+/* ── "+ Code" picker ── */
+.Picker { width: 36rem; }
+.PickerBody { display: flex; flex-direction: column; gap: var(--spacing-8); padding: var(--spacing-8); }
+.PickerList { list-style: none; margin: 0; padding: 0; max-height: 24rem; overflow-y: auto; }
+.PickerItem {
+  composes: text-base weight-400 from global;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-4);
+  width: 100%;
+  padding: var(--spacing-6) var(--spacing-8);
+  border: 0;
+  border-radius: var(--radius-4);
+  background: transparent;
+  color: var(--grey-100);
+  text-align: left;
+  cursor: pointer;
+
+  &:hover, &:focus-visible { background: var(--interactive-5); }
+}
+.PickerEmpty { composes: text-base weight-400 from global; padding: var(--spacing-8); color: var(--grey-60); }
+
+.Footer {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spacing-12);
+  padding: var(--spacing-8) var(--spacing-12);
+  border-top: 1px solid var(--grey-20);
+  background: var(--white);
+}
+
+.FooterHint {
+  composes: text-sm weight-400 from global;
+  margin-right: auto;
+  color: var(--orange-80);
+}

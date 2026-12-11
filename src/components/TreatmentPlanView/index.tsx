@@ -46,6 +46,8 @@ export interface TreatmentPlanViewProps {
   plan: TreatmentPlanMock;
   planLabel: string;
   compact?: boolean;
+  /** Intermediate state (plans created from a template): only Code, Th/Area, Surface, Provider, Loc. and Fee. */
+  simple?: boolean;
   onPlanLabelChange: (label: string) => void;
   targetPhaseId: string;
   onSelectTargetPhase: (phaseId: string) => void;
@@ -899,8 +901,10 @@ function PhaseSection({
 
 function PlanFooter({
   totals,
+  showActions = true,
 }: {
   totals: { planEstimate: string; discount: string; patientPayable: string };
+  showActions?: boolean;
 }) {
   return (
     <footer className={styles.Footer}>
@@ -910,7 +914,7 @@ function PlanFooter({
         <span className={styles.TotalItem}>Total Patient Payable: {totals.patientPayable}</span>
       </div>
 
-      <div className={styles.FooterActions}>
+      {showActions && <div className={styles.FooterActions}>
         <Button variant="link">Schedule</Button>
 
         <Menu>
@@ -939,7 +943,7 @@ function PlanFooter({
 
         <Button variant="secondary-destructive">Reject</Button>
         <Button variant="primary">Accept</Button>
-      </div>
+      </div>}
     </footer>
   );
 }
@@ -949,6 +953,7 @@ export function TreatmentPlanView({
   plan,
   planLabel,
   compact = false,
+  simple = false,
   onPlanLabelChange,
   targetPhaseId,
   onSelectTargetPhase,
@@ -1369,7 +1374,7 @@ export function TreatmentPlanView({
   };
 
   return (
-    <div className={[styles.Root, compact ? styles.Compact : ''].filter(Boolean).join(' ')} data-flat={flat || undefined}>
+    <div className={[styles.Root, compact ? styles.Compact : ''].filter(Boolean).join(' ')} data-flat={flat || undefined} data-simple={simple || undefined}>
       <PlanHeader
         flat={flat}
         planLabel={planLabel}
@@ -1505,7 +1510,7 @@ export function TreatmentPlanView({
         )}
       </div>
 
-      <PlanFooter totals={plan.totals} />
+      <PlanFooter totals={plan.totals} showActions={!simple} />
     </div>
   );
 }

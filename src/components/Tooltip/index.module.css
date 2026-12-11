@@ -1,5 +1,37 @@
 .Positioner {
   z-index: 9999;
+
+  /* Anchored to the trigger (anchor-name set inline) in browsers with CSS anchor positioning.
+     When the tooltip would run off-screen it flips to the opposite side of the trigger. */
+  &[data-anchored] {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+  }
+  &[data-anchored='top'] {
+    bottom: anchor(top);
+    margin-bottom: var(--spacing-8);
+    justify-self: anchor-center;
+    position-try-fallbacks: flip-block;
+  }
+  &[data-anchored='bottom'] {
+    top: anchor(bottom);
+    margin-top: var(--spacing-8);
+    justify-self: anchor-center;
+    position-try-fallbacks: flip-block;
+  }
+  &[data-anchored='left'] {
+    right: anchor(left);
+    margin-right: var(--spacing-8);
+    align-self: anchor-center;
+    position-try-fallbacks: flip-inline;
+  }
+  &[data-anchored='right'] {
+    left: anchor(right);
+    margin-left: var(--spacing-8);
+    align-self: anchor-center;
+    position-try-fallbacks: flip-inline;
+  }
 }
 
 .Popup {
