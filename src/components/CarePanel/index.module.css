@@ -338,6 +338,38 @@
   flex-shrink: 0;
 }
 
+/* The code search opens over this row (the Tx Type row or the Existing banner), growing from the right
+   edge where the +Code button sits. The row underneath fades out; it stays in flow so nothing shifts. */
+.TopSlot {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.TopRow {
+  transition: opacity 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.TopRowCovered {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Inset by the focus ring's reach so it isn't clipped. The field and its dropdown appear together; the items inside the dropdown stagger in. */
+.SearchSlot {
+  position: absolute;
+  inset: -2px;
+  padding: 2px;
+  z-index: 1;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+.SearchSlotOpen {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .TxTypeRow {
   display: flex;
   align-items: center;
@@ -349,6 +381,15 @@
 
 .TxTypeRow :global(label) {
   white-space: nowrap;
+}
+
+/* In the dropdown header the label hugs its colon; Label's fixed text column only matters where it lines up with other rows. */
+.CodeSearchHeader .TxTypeRow :global(label) {
+  gap: var(--spacing-2);
+}
+
+.CodeSearchHeader .TxTypeRow > :global(label) > span:first-child {
+  width: auto;
 }
 
 .InfoBanner {
@@ -388,51 +429,8 @@
   min-width: 0;
 }
 
-.SelectRowCodeSearch {
-  gap: 0;
-  /* Room for Combobox focus ring (border + 1px box-shadow) — same trick as
-     ContextSectionInner so the ring isn't flush-clipped at the row edge. */
-  padding: 2px;
-  margin: -2px;
-}
-
-.SelectRowCodeSearch .ActionsRow {
-  flex: 1 1 auto;
-  width: 100%;
-  min-width: 0;
-}
-
 .SelectRow :global(label) {
   white-space: nowrap;
-}
-
-.CarePanelCollapse {
-  display: grid;
-  grid-template-columns: 1fr;
-  opacity: 1;
-  min-width: 0;
-  transition:
-    grid-template-columns 220ms cubic-bezier(0.23, 1, 0.32, 1),
-    opacity 160ms cubic-bezier(0.23, 1, 0.32, 1);
-}
-
-.SelectRowCodeSearch .CarePanelCollapse {
-  grid-template-columns: 0fr;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.PaneClip {
-  overflow: hidden;
-  min-width: 0;
-}
-
-.CarePanelCollapse > .PaneClip {
-  min-width: min-content;
-}
-
-.SelectRowCodeSearch .CarePanelCollapse > .PaneClip {
-  min-width: 0;
 }
 
 .CarePanelPicker {
@@ -446,72 +444,6 @@
 .SelectWrapper {
   width: 24rem;
   max-width: 24rem;
-}
-
-/* +Code button ↔ search field morph (PhaseDuration-style grid). */
-.CodeMorph {
-  display: flex;
-  align-items: center;
-  flex: 0 0 auto;
-  min-width: 0;
-}
-
-.SelectRowCodeSearch .CodeMorph {
-  flex: 1 1 auto;
-  width: 100%;
-}
-
-.CodeMorphCollapsed {
-  display: grid;
-  grid-template-columns: 1fr;
-  opacity: 1;
-  transition:
-    grid-template-columns 200ms cubic-bezier(0.23, 1, 0.32, 1),
-    opacity 140ms cubic-bezier(0.23, 1, 0.32, 1);
-}
-
-.CodeMorphOpen .CodeMorphCollapsed {
-  grid-template-columns: 0fr;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.CodeMorphCollapsed > .PaneClip {
-  min-width: min-content;
-}
-
-.CodeMorphOpen .CodeMorphCollapsed > .PaneClip {
-  min-width: 0;
-}
-
-.CodeMorphExpanded {
-  display: grid;
-  grid-template-columns: 0fr;
-  opacity: 0;
-  flex: 0 0 auto;
-  min-width: 0;
-  pointer-events: none;
-  transition:
-    grid-template-columns 220ms cubic-bezier(0.23, 1, 0.32, 1),
-    opacity 160ms cubic-bezier(0.23, 1, 0.32, 1) 40ms;
-}
-
-.CodeMorphOpen .CodeMorphExpanded {
-  grid-template-columns: 1fr;
-  opacity: 1;
-  flex: 1 1 auto;
-  pointer-events: auto;
-}
-
-.CodeMorphExpanded > .PaneClip {
-  min-width: 0;
-}
-
-.CodeMorphOpen .CodeMorphExpanded > .PaneClip {
-  min-width: min-content;
-  width: 100%;
-  /* Allow Combobox focus ring to paint; width morph still clips via 0fr while closed. */
-  overflow: visible;
 }
 
 /* +Code and the slideout toggle read as one button: shared edge, outer corners only. */
@@ -536,16 +468,41 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .CarePanelCollapse,
-  .CodeMorphCollapsed,
-  .CodeMorphExpanded {
+  .TopRow,
+  .SearchSlot {
     transition: none;
   }
-
-  .CodeMorphExpanded {
-    transition-delay: 0ms;
-  }
 }
+
+.ControlsNotes {
+  padding: 0;
+}
+
+/* Notes: the search covers the formatting toolbar, so it sits inside it rather than in the Tx Type row's inset. */
+.ControlsNotes .SearchSlot {
+  inset: 0;
+  padding: var(--spacing-4) var(--spacing-8);
+  background: var(--white);
+}
+
+.NoteTaker {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--white);
+}
+
+.NoteInput {
+  flex: 1;
+  resize: none;
+  padding: var(--spacing-8);
+  border: 0;
+  font: inherit;
+  color: var(--grey-100);
+}
+
+.NoteInput:focus-visible { outline: none; }
 
 .ChipGridStage {
   position: relative;
@@ -883,6 +840,36 @@
 
 .CodeSearchPopup {
   composes: Popup from '../_shared/popupPanel.module.css';
+}
+
+/* On open the field and dropdown appear together; inside it the status header then the rows stagger in top to bottom. */
+.CodeSearchIntro .CodeSearchHeader {
+  animation: codeSearchIn 140ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+.CodeSearchIntro .CodeRow {
+  animation: codeSearchIn 140ms cubic-bezier(0.23, 1, 0.32, 1) calc(30ms + var(--i, 0) * 14ms) both;
+}
+
+@keyframes codeSearchIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .CodeSearchIntro .CodeSearchHeader,
+  .CodeSearchIntro .CodeRow {
+    animation: none;
+  }
+}
+
+/* Pinned above the scrolling list. */
+.CodeSearchHeader {
+  flex: none;
+  padding: var(--spacing-6) var(--spacing-8);
+  border-bottom: 1px solid var(--outline-default);
 }
 
 .CodeSearchScroll {
