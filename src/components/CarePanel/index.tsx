@@ -5,6 +5,7 @@ import { Label } from '../Label';
 import { Radio, RadioGroup } from '../Radio';
 import { Select, SelectTrigger, SelectContent, SelectItem } from '../Select';
 import { Tabs, TabsList, TabsTab } from '../Tabs';
+import { NoteToolbar, NoteFooter } from './CareNoteParts';
 import { Combobox, ComboboxInput, ComboboxItem, ComboboxEmpty } from '../Combobox';
 import { Combobox as BaseCombobox } from '@base-ui/react/combobox';
 import { ScrollArea, ScrollAreaViewport, ScrollAreaContent, ScrollAreaScrollbar, ScrollAreaThumb } from '../ScrollArea';
@@ -424,6 +425,7 @@ export function CodeSearch({
   onOpenSlideout,
   onSlideoutHint,
   primarySplit,
+  header,
 }: {
   codes?: DentalCode[];
   /** Name-only rows listed after the dental codes: explosion codes (not wired up yet) or conditions. */
@@ -442,12 +444,19 @@ export function CodeSearch({
   onSlideoutHint?: () => void;
   /** The split button is a primary one (Tx planner): the tip's preview shows it that way. */
   primarySplit?: boolean;
+  /** Pinned to the top of the dropdown, above the scrolling list (e.g. the Tx Type radios). */
+  header?: React.ReactNode;
 }) {
   const [inputValue, setInputValue] = useState('');
+  // The stagger-in only plays on open; rows that mount while typing appear at once.
+  const [intro, setIntro] = useState(true);
+  useEffect(() => {
+    const t = setTimeout(() => setIntro(false), 450);
+    return () => clearTimeout(t);
+  }, []);
   // Code awaiting its required fields, with the list item the popover anchors to.
   const [pending, setPending] = useState<{ code: DentalCode; anchor: Element } | null>(null);
-  // Start closed so Base UI can apply data-starting-style; open after the
-  // button→field morph begins so the list feels anchored to the growing field.
+  // Start closed so Base UI can apply data-starting-style; open a frame later so the list appears with the field.
   const [popupOpen, setPopupOpen] = useState(false);
   const skipInputUpdateRef = useRef(false);
   const processingRef = useRef(false);
@@ -458,8 +467,8 @@ export function CodeSearch({
       setPopupOpen(false);
       return;
     }
-    const t = window.setTimeout(() => setPopupOpen(true), 60);
-    return () => window.clearTimeout(t);
+    const t = requestAnimationFrame(() => setPopupOpen(true));
+    return () => cancelAnimationFrame(t);
   }, [active]);
 
   useEffect(() => {
@@ -558,15 +567,16 @@ export function CodeSearch({
         />
         <BaseCombobox.Portal>
           <BaseCombobox.Positioner sideOffset={4} className={styles.CodeSearchPositioner}>
-            <BaseCombobox.Popup className={styles.CodeSearchPopup}>
+            <BaseCombobox.Popup className={[styles.CodeSearchPopup, intro ? styles.CodeSearchIntro : ''].join(' ')}>
+              {header && <div className={styles.CodeSearchHeader} data-keep-code-search>{header}</div>}
               <ScrollArea className={styles.CodeSearchScroll}>
                 <ScrollAreaViewport>
                   <ScrollAreaContent className={scrollAreaStyles.BoundedContent}>
                     <BaseCombobox.List className={styles.CodeSearchList}>
-                      {filtered.map(({ value, code, chip }) => (
+                      {filtered.map(({ value, code, chip }, i) => (
                         // Explosion codes aren't wired up yet: they're listed as designed, and picking one does nothing.
                         <ComboboxItem key={value} value={value}>
-                          <span className={styles.CodeRow}>
+                          <span className={styles.CodeRow} style={{ '--i': Math.min(i, 9) } as React.CSSProperties}>
                             <span className={styles.CodeRowMain}>
                               {code && <span className={styles.CodeBadge}><HighlightMatch text={code.code} query={inputValue} /></span>}
                               <span className={styles.CodeDesc}>
@@ -636,6 +646,8 @@ export function CodeSearch({
 export function CarePanel({ armedChipId, codes, onChipSelect, onCodeSelect, onTreatmentPlanSelect, usesArmedSelection, armedTeeth, codeShortcut = true, onOpenSlideout }: CarePanelProps) {
   const us = useUsToothSelector();
   const [tab, setTab] = useState<CarePanelTab>('new');
+  const [usView, setUsView] = useState<'panel' | 'notes'>('panel');
+  const notes = us && usView === 'notes';
   /** Enter direction for ChipGridArea on tab change — null skips (initial mount). */
   const [gridSlide, setGridSlide] = useState<'fromLeft' | 'fromRight' | null>(null);
   /** Snapshot of the previous grid while it blurs/slides out. */
@@ -832,6 +844,37 @@ export function CarePanel({ armedChipId, codes, onChipSelect, onCodeSelect, onTr
     }
   };
 
+  // Tx Type radios: shown on the top row, and pinned inside the code search dropdown while it is open.
+  // AU's Existing tab has none (it only adds conditions); US always has them.
+  const focusSearch = () => document.querySelector<HTMLElement>('input[aria-label="Search dental codes"]')?.focus();
+  const txControl = (afterChange?: () => void) => {
+    const row = { flexDirection: 'row', gap: 'var(--spacing-24)' } as const;
+    if (us) {
+      return (
+        <>
+          <Label size="xs">Tx Type</Label>
+          <RadioGroup value={usStatus} onValueChange={v => { handleUsStatusChange(v); afterChange?.(); }} style={row}>
+            <Radio value="planned">Planned</Radio>
+            <Radio value="existing">Existing</Radio>
+            <Radio value="completed">Completed</Radio>
+          </RadioGroup>
+        </>
+      );
+    }
+    if (tab !== 'new') return null;
+    return (
+      <>
+        <Label size="xs">Tx Type</Label>
+        <RadioGroup value={txType} onValueChange={v => { handleTxTypeChange(v); afterChange?.(); }} style={row}>
+          <Radio value="proposed">Proposed</Radio>
+          <Radio value="completed">Completed</Radio>
+        </RadioGroup>
+      </>
+    );
+  };
+  const topControl = txControl();
+  const headerControl = txControl(focusSearch);
+
   const locationItems = LOCATIONS.map(l => ({ value: l.id, label: l.label }));
   const providerItems = PROVIDERS.map(p => ({ value: p.id, label: p.label }));
   const dentistItems = TREATING_DENTISTS.map(d => ({ value: d.id, label: d.label }));
@@ -949,13 +992,16 @@ export function CarePanel({ armedChipId, codes, onChipSelect, onCodeSelect, onTr
         <div className={styles.TabRow}>
           <Tabs
             variant="tertiary"
-            value={us ? 'panel' : tab}
-            onValueChange={us ? () => {} : handleTabChange}
+            value={us ? usView : tab}
+            onValueChange={us ? v => setUsView(v as 'panel' | 'notes') : handleTabChange}
             className={styles.TabRoot}
           >
             <TabsList className={styles.TabList}>
               {us ? (
-                <TabsTab value="panel">Care Panel</TabsTab>
+                <>
+                  <TabsTab value="panel">Care Panel</TabsTab>
+                  <TabsTab value="notes">Care Notes</TabsTab>
+                </>
               ) : (
                 <>
                   <TabsTab value="new">New Treatment</TabsTab>
@@ -983,118 +1029,94 @@ export function CarePanel({ armedChipId, codes, onChipSelect, onCodeSelect, onTr
           </div>
         </div>
 
-        <div className={styles.Controls}>
-          {us ? (
-            <div className={styles.TxTypeRow}>
-              <Label size="xs">Tx Type</Label>
-              <RadioGroup value={usStatus} onValueChange={handleUsStatusChange} data-keep-code-search style={{ flexDirection: 'row', gap: 'var(--spacing-24)' }}>
-                <Radio value="planned">Planned</Radio>
-                <Radio value="existing">Existing</Radio>
-                <Radio value="completed">Completed</Radio>
-              </RadioGroup>
-            </div>
-          ) : tab === 'new' ? (
-            <div className={styles.TxTypeRow}>
-              <Label size="xs">Tx Type</Label>
-              <RadioGroup value={txType} onValueChange={handleTxTypeChange} data-keep-code-search style={{ flexDirection: 'row', gap: 'var(--spacing-24)' }}>
-                <Radio value="proposed">Proposed</Radio>
-                <Radio value="completed">Completed</Radio>
-              </RadioGroup>
-            </div>
-          ) : (
-            <div className={styles.InfoBanner}>
-              <InfoSolidIcon aria-hidden="true" />
-              Add conditions or pre-existing treatments
-            </div>
-          )}
-
-          <div
-            className={[
-              styles.SelectRow,
-              codeSearchMorphOpen ? styles.SelectRowCodeSearch : '',
-            ].join(' ')}
-          >
+        <div className={[styles.Controls, notes ? styles.ControlsNotes : ''].join(' ')}>
+          {/* The code search opens over this row (AU: Tx Type / banner; US: Tx Type), its dropdown carrying the Tx Type radios. */}
+          <div className={styles.TopSlot}>
             <div
-              className={styles.CarePanelCollapse}
+              className={[styles.TopRow, codeSearchMorphOpen ? styles.TopRowCovered : ''].join(' ')}
               aria-hidden={codeSearchMorphOpen}
+              inert={codeSearchMorphOpen || undefined}
             >
-              <div className={styles.PaneClip}>
-                <div className={styles.CarePanelPicker}>
-                  <Label size="xs">Care Panel</Label>
-                  <div className={styles.SelectWrapper}>
-                    <Select
-                      items={CARE_PANELS.map(panel => ({ value: panel.id, label: panel.label }))}
-                      value={carePanelId}
-                      onValueChange={v => setCarePanelId(v as string)}
-                    >
-                      <SelectTrigger placeholder="Select care panel" aria-label="Care panel" />
-                      <SelectContent>
-                        {CARE_PANELS.map(panel => (
-                          <SelectItem key={panel.id} value={panel.id}>{panel.label}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <Popover>
-                    <PopoverTrigger openOnHover>
-                      <Button
-                        variant="ghost"
-                        iconOnly
-                        leftIcon={<InfoOutlineIcon />}
-                        aria-label="What do the care panel colors mean?"
-                        tabIndex={codeSearchMorphOpen ? -1 : 0}
-                      />
-                    </PopoverTrigger>
-                    <PopoverContent side="top" align="start">
-                      <Legend />
-                    </PopoverContent>
-                  </Popover>
+              {notes ? (
+                <NoteToolbar />
+              ) : topControl ? (
+                <div className={styles.TxTypeRow}>{topControl}</div>
+              ) : (
+                <div className={styles.InfoBanner}>
+                  <InfoSolidIcon aria-hidden="true" />
+                  Add conditions or pre-existing treatments
                 </div>
-              </div>
+              )}
             </div>
-
-            <div className={styles.ActionsRow}>
-              <div
-                className={[
-                  styles.CodeMorph,
-                  codeSearchMorphOpen ? styles.CodeMorphOpen : '',
-                ].join(' ')}
-              >
-                {!us && (
-                  <div className={styles.CodeMorphCollapsed} aria-hidden={codeSearchMorphOpen}>
-                    <div className={styles.PaneClip}>{codeSplit}</div>
-                  </div>
-                )}
-                <div
-                  className={styles.CodeMorphExpanded}
-                  aria-hidden={!codeSearchMounted}
-                  inert={!codeSearchMorphOpen || undefined}
-                >
-                  <div className={styles.PaneClip}>
-                    {codeSearchMounted ? (
-                      <CodeSearch
-                        codes={codes}
-                        active={codeSearchMorphOpen}
-                        onSelect={handleCodeSelect}
-                        usesArmedSelection={usesArmedSelection}
-                        armedTeeth={armedTeeth}
-                        extras={tab === 'new' ? PLAN_AND_EXPLOSION_CHIPS.filter(c => c.kind === 'explosion') : tab === 'existing' ? CONDITION_CHIPS : undefined}
-                        onChipPick={handleSelect}
-                        onClose={closeCodeSearch}
-                        onOpenSlideout={onOpenSlideout}
-                        onSlideoutHint={slideoutHint.show}
-                        primarySplit={us}
-                      />
-                    ) : null}
-                  </div>
-                </div>
-              </div>
+            <div
+              className={[styles.SearchSlot, codeSearchMorphOpen ? styles.SearchSlotOpen : ''].join(' ')}
+              aria-hidden={!codeSearchMounted}
+              inert={!codeSearchMorphOpen || undefined}
+            >
+              {codeSearchMounted ? (
+                <CodeSearch
+                  codes={codes}
+                  active={codeSearchMorphOpen}
+                  onSelect={handleCodeSelect}
+                  usesArmedSelection={usesArmedSelection}
+                  armedTeeth={armedTeeth}
+                  extras={tab === 'new' ? PLAN_AND_EXPLOSION_CHIPS.filter(c => c.kind === 'explosion') : tab === 'existing' ? CONDITION_CHIPS : undefined}
+                  onChipPick={handleSelect}
+                  onClose={closeCodeSearch}
+                  onOpenSlideout={onOpenSlideout}
+                  onSlideoutHint={slideoutHint.show}
+                  primarySplit={us}
+                  header={headerControl ? <div className={styles.TxTypeRow}>{headerControl}</div> : undefined}
+                />
+              ) : null}
             </div>
           </div>
+
+          {!notes && <div className={styles.SelectRow}>
+            <div className={styles.CarePanelPicker}>
+              <Label size="xs">Care Panel</Label>
+              <div className={styles.SelectWrapper}>
+                <Select
+                  items={CARE_PANELS.map(panel => ({ value: panel.id, label: panel.label }))}
+                  value={carePanelId}
+                  onValueChange={v => setCarePanelId(v as string)}
+                >
+                  <SelectTrigger placeholder="Select care panel" aria-label="Care panel" />
+                  <SelectContent>
+                    {CARE_PANELS.map(panel => (
+                      <SelectItem key={panel.id} value={panel.id}>{panel.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <Popover>
+                <PopoverTrigger openOnHover>
+                  <Button
+                    variant="ghost"
+                    iconOnly
+                    leftIcon={<InfoOutlineIcon />}
+                    aria-label="What do the care panel colors mean?"
+                    tabIndex={codeSearchMorphOpen ? -1 : 0}
+                  />
+                </PopoverTrigger>
+                <PopoverContent side="top" align="start">
+                  <Legend />
+                </PopoverContent>
+              </Popover>
+            </div>
+            {!us && <div className={styles.ActionsRow}>{codeSplit}</div>}
+          </div>}
         </div>
       </div>
 
-      <div className={styles.ChipGridStage}>
+      {notes && (
+        <div className={styles.NoteTaker}>
+          <textarea className={styles.NoteInput} placeholder="Press '/' for templates, '+' for smart phrases, '@' for responses, '#' for quick links" aria-label="Care note" />
+          <NoteFooter />
+        </div>
+      )}
+
+      <div className={styles.ChipGridStage} hidden={notes}>
         {outgoingGrid ? (
           <div
             className={[
